@@ -470,7 +470,7 @@ object AngConfigManager {
                 vnext.port = uri.port
                 vnext.users[0].id = uuid
                 vnext.users[0].security = queryParam["encryption"] ?: DEFAULT_SECURITY
-                vnext.users[0].alterId = Utils.parseInt(queryParam["alterId"])
+                vnext.users[0].alterId = Utils.parseInt(queryParam["alterId"], 0)
             }
             check(applyQueryToStreamSettings(config, queryParam, "") == 0)
             true

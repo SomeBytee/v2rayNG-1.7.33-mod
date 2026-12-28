@@ -299,15 +299,17 @@ object V2RayServiceManager {
                         }
                         MessageUtil.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_SUCCESS, result)
                     }
+                    var rerun = false
                     synchronized(pingLock) {
                         if (pingPending && generation == pingGeneration) {
                             pingPending = false
                             pingStartedAt = System.currentTimeMillis()
+                            rerun = true
                         } else {
                             pingPending = false
-                            break
                         }
                     }
+                    if (!rerun) break
                 }
             } finally {
                 synchronized(pingLock) { pingInFlight = false }

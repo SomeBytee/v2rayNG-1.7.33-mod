@@ -54,6 +54,15 @@ if [ ! -d "$TOOLCHAIN" ]; then
   exit 1
 fi
 command -v go >/dev/null 2>&1 || { echo "ERROR: go not on PATH" >&2; exit 1; }
+# setup-ndk r27 shipped without the plain clang symlink the
+# target wrappers exec; repair from versioned clang if present.
+if [ ! -e "$TOOLCHAIN/clang" ]; then
+  echo "== build-plugins: clang symlink missing, toolchain contains:"
+  ls "$TOOLCHAIN" | head -30
+  for c in "$TOOLCHAIN"/clang-[0-9]*; do
+    [ -e "$c" ] && ln -sf "$(basename "$c")" "$TOOLCHAIN/clang" && break
+  done
+fi
 
 echo "== build-plugins: go=$(go version) config GO_VERSION=${GO_VERSION:-?} NDK_VERSION=${NDK_VERSION:-?}"
 echo "== build-plugins: NDK=$NDK"

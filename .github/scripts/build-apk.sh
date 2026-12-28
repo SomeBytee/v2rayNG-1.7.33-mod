@@ -17,6 +17,28 @@ if command -v sdkmanager >/dev/null 2>&1; then
 fi
 echo "sdk.dir=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}" > V2rayNG/local.properties
 
+# Gradle/AGP 7.2.1 wants JDK $GRADLE_JAVA_VERSION, while the
+# setup steps ran on JDK $JAVA_VERSION (sdkmanager needs 17+).
+# GitHub runners preinstall several Temurin JDKs; pick the
+# matching one, else download it from Adoptium.
+want="${GRADLE_JAVA_VERSION:-11}"
+jdk=""
+for d in /usr/lib/jvm/temurin-"$want"-jdk-* /usr/lib/jvm/*-"$want"-* /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/"$want".*/*/x64; do
+  if [ -x "$d/bin/java" ]; then jdk="$d"; break; fi
+done
+if [ -z "$jdk" ]; then
+  echo "== build-apk: JDK $want not preinstalled, downloading Temurin"
+  tmpjdk="$(mktemp -d)"
+  curl -fL --retry 3 -o "$tmpjdk/jdk.tar.gz" \
+    "https://api.adoptium.net/v3/binary/latest/$want/ga/linux/x64/jdk/hotspot/normal/eclipse"
+  tar -xzf "$tmpjdk/jdk.tar.gz" -C "$tmpjdk"
+  jdk="$(find "$tmpjdk" -maxdepth 1 -type d -name 'jdk*' | head -n1)"
+fi
+test -n "$jdk" && test -x "$jdk/bin/java"
+export JAVA_HOME="$jdk"
+export PATH="$JAVA_HOME/bin:$PATH"
+echo "== build-apk: gradle java=$("$JAVA_HOME/bin/java" -version 2>&1 | head -n1) ($JAVA_HOME)"
+
 cd V2rayNG
 chmod 755 gradlew
 if [ -n "${APP_KEYSTORE_BASE64:-}" ]; then

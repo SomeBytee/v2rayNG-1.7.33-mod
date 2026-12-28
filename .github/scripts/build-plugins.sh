@@ -43,14 +43,35 @@ HYSTERIA2_TAG="app/v2.6.1"
 HYSTERIA2_COMMIT="401ed5245d9bdfe0a35d629a8d977f256da07a75"
 HYSTERIA2_REPO="https://github.com/apernet/hysteria.git"
 
-NDK="${ANDROID_NDK_HOME:-${NDK_HOME:-}}"
+# setup-ndk ships a stripped NDK (no clang/ld.lld binaries,
+# only target wrappers) which cannot link Go cgo binaries.
+# Prefer a complete toolchain: env NDK if complete, else any
+# runner-preinstalled SDK NDK, else download the full NDK.
+ndk_complete() {
+  local tc="$1/toolchains/llvm/prebuilt/linux-x86_64/bin"
+  [ -x "$tc/clang" ] && [ -x "$tc/ld.lld" ]
+}
+NDK=""
+for cand in "${ANDROID_NDK_HOME:-}" "${NDK_HOME:-}" \
+    /usr/local/lib/android/sdk/ndk/* \
+    "${ANDROID_SDK_ROOT:-/nonexistent}"/ndk/* \
+    "${ANDROID_HOME:-/nonexistent}"/ndk/*; do
+  [ -n "$cand" ] && [ -d "$cand" ] || continue
+  if ndk_complete "$cand"; then NDK="$cand"; break; fi
+  echo "== build-plugins: incomplete NDK skipped: $cand"
+done
 if [ -z "$NDK" ]; then
-  echo "ERROR: ANDROID_NDK_HOME / NDK_HOME not set" >&2
-  exit 1
+  echo "== build-plugins: downloading full NDK r27d"
+  tmp_ndk="$(mktemp -d)"
+  curl -fL --retry 3 -o "$tmp_ndk/ndk.zip" \
+    "https://dl.google.com/android/repository/android-ndk-r27d-linux.zip"
+  (cd "$tmp_ndk" && unzip -q ndk.zip)
+  NDK="$tmp_ndk/android-ndk-r27d"
 fi
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-if [ ! -d "$TOOLCHAIN" ]; then
-  echo "ERROR: NDK toolchain not found: $TOOLCHAIN" >&2
+if ! ndk_complete "$NDK"; then
+  echo "ERROR: no complete NDK toolchain at $TOOLCHAIN" >&2
+  ls "$TOOLCHAIN" | head -30 >&2 || true
   exit 1
 fi
 command -v go >/dev/null 2>&1 || { echo "ERROR: go not on PATH" >&2; exit 1; }

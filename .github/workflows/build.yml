@@ -1,0 +1,99 @@
+name: Build APK
+
+# ============================================================
+# FROZEN THIN SHELL — pasted once by the repo owner, never
+# edited again. Everything variable lives in files Muse can
+# edit: .github/ci/config.env and .github/scripts/*.sh.
+# This shell only: reads config, sets up toolchains at the
+# configured versions, runs the scripts, uploads artifacts.
+# A normal Mod = Muse pushes code + versionName bump to main;
+# this one run builds AND publishes the ModN release (unless
+# PUBLISH_RELEASE=false in config.env). See .github/ci/README.md
+# ============================================================
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # secrets context is not allowed in step if: — expose as flag
+      HAS_APP_KEYSTORE: ${{ secrets.APP_KEYSTORE_BASE64 != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read CI config
+        id: cfg
+        run: |
+          set -a; source .github/ci/config.env; set +a
+          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
+          echo "go=$GO_VERSION" >> "$GITHUB_OUTPUT"
+          echo "ndk=$NDK_VERSION" >> "$GITHUB_OUTPUT"
+          cat .github/ci/config.env
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.cfg.outputs.java }}
+
+      - name: Setup Android
+        uses: android-actions/setup-android@v3
+        with:
+          # v3 defaults to 'tools platform-tools'; Google removed
+          # the legacy 'tools' package, so pin platform-tools only.
+          packages: platform-tools
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.cfg.outputs.go }}
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: ${{ steps.cfg.outputs.ndk }}
+          add-to-path: true
+          link-to-sdk: true
+          local-cache: true
+
+      - name: Fetch binaries
+        run: bash .github/scripts/fetch-binaries.sh
+
+      - name: Build plugins
+        run: bash .github/scripts/build-plugins.sh
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+
+      - name: Build APK
+        run: bash .github/scripts/build-apk.sh
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
+          APP_KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+          APP_KEYSTORE_ALIAS: ${{ secrets.APP_KEYSTORE_ALIAS }}
+          APP_KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: apks
+          path: V2rayNG/app/build/outputs/apk/**/*.apk
+
+      - name: Publish release
+        run: bash .github/scripts/publish-release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}

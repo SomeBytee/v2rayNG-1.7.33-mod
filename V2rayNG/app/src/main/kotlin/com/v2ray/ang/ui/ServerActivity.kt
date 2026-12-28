@@ -71,6 +71,9 @@ class ServerActivity : BaseActivity() {
     private val alpns: Array<out String> by lazy {
         resources.getStringArray(R.array.streamsecurity_alpn)
     }
+    private val xhttpModes: Array<out String> by lazy {
+        resources.getStringArray(R.array.xhttp_mode)
+    }
     // Kotlin synthetics was used, but since it is removed in 1.8. We switch to old manual approach.
     // We don't use AndroidViewBinding because, it is better to share similar logics for different
     // protocols. Use findViewById manually ensures the xml are de-coupled with the activity logic.
@@ -92,6 +95,12 @@ class ServerActivity : BaseActivity() {
     private val et_request_host: EditText? by lazy { findViewById(R.id.et_request_host) }
     private val et_path: EditText? by lazy { findViewById(R.id.et_path) }
     private val sp_stream_alpn: Spinner? by lazy { findViewById(R.id.sp_stream_alpn) } //uTLS
+    private val et_public_key: EditText? by lazy { findViewById(R.id.et_public_key) }
+    private val et_short_id: EditText? by lazy { findViewById(R.id.et_short_id) }
+    private val et_spider_x: EditText? by lazy { findViewById(R.id.et_spider_x) }
+    private val et_extra: EditText? by lazy { findViewById(R.id.et_extra) }
+    private val layout_extra: View? by lazy { findViewById(R.id.layout_extra) }
+    private val sp_mux_state: Spinner? by lazy { findViewById(R.id.sp_mux_state) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -113,25 +122,53 @@ class ServerActivity : BaseActivity() {
                 val adapter = ArrayAdapter(this@ServerActivity, android.R.layout.simple_spinner_item, types)
                 adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
                 sp_header_type?.adapter = adapter
-                sp_header_type_title?.text = if (networks[position] == "grpc")
-                    getString(R.string.server_lab_mode_type) else
-                    getString(R.string.server_lab_head_type)
-                config?.getProxyOutbound()?.getTransportSettingDetails()?.let { transportDetails ->
-                    sp_header_type?.setSelection(Utils.arrayFind(types, transportDetails[0]))
-                    et_request_host?.text = Utils.getEditable(transportDetails[1])
-                    et_path?.text = Utils.getEditable(transportDetails[2])
+                sp_header_type_title?.text = when (networks[position]) {
+                    "grpc" -> getString(R.string.server_lab_mode_type)
+                    "xhttp" -> getString(R.string.server_lab_mode_type_xhttp)
+                    else -> getString(R.string.server_lab_head_type)
+                }
+                layout_extra?.visibility = if (networks[position] == "xhttp") View.VISIBLE else View.GONE
+                val storedNetwork = config?.getProxyOutbound()?.streamSettings?.network
+                if (storedNetwork == networks[position] ||
+                    (storedNetwork == "splithttp" && networks[position] == "xhttp")) {
+                    config?.getProxyOutbound()?.getTransportSettingDetails()?.let { transportDetails ->
+                        val idx = Utils.arrayFind(types, transportDetails[0])
+                        if (idx >= 0) sp_header_type?.setSelection(idx)
+                        et_request_host?.text = Utils.getEditable(transportDetails[1])
+                        et_path?.text = Utils.getEditable(transportDetails[2])
+                    }
                 }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {
                 // do nothing
             }
         }
+        sp_stream_security?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                updateSecurityVisibility(streamSecuritys[position])
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) { }
+        }
         if (config != null) {
             bindingServer(config)
         } else {
             clearServer()
         }
+        sp_stream_security?.let { updateSecurityVisibility(streamSecuritys[it.selectedItemPosition]) }
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
+    }
+
+    /** tls: sni/fp/alpn/allowInsecure. reality: sni/fp/pbk/sid/spx. */
+    private fun updateSecurityVisibility(security: String) {
+        val isTls = security == V2rayConfig.TLS
+        val isReality = security == V2rayConfig.REALITY
+        findViewById<View>(R.id.l2)?.visibility = if (isTls || isReality) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.l3)?.visibility = if (isTls || isReality) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.l4)?.visibility = if (isTls) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.l5)?.visibility = if (isTls) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.lay_public_key)?.visibility = if (isReality) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.lay_short_id)?.visibility = if (isReality) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.lay_spider_x)?.visibility = if (isReality) View.VISIBLE else View.GONE
     }
 
     /**
@@ -166,28 +203,45 @@ class ServerActivity : BaseActivity() {
             sp_security?.setSelection(security)
         }
 
-        val streamSecurity = Utils.arrayFind(streamSecuritys, streamSetting.security)
+        // Old xtls profiles bind as tls.
+        val boundSecurity = if (streamSetting.security == V2rayConfig.XTLS) {
+            V2rayConfig.TLS
+        } else {
+            streamSetting.security
+        }
+        val streamSecurity = Utils.arrayFind(streamSecuritys, boundSecurity)
         if (streamSecurity >= 0) {
             sp_stream_security?.setSelection(streamSecurity)
-            (streamSetting.tlsSettings?: streamSetting.xtlsSettings)?.let { tlsSetting ->
-                val allowinsecure = Utils.arrayFind(allowinsecures, tlsSetting.allowInsecure.toString())
-                if (allowinsecure >= 0) {
-                    sp_allow_insecure?.setSelection(allowinsecure)
-                }
-                et_sni?.text = Utils.getEditable(tlsSetting.serverName)
-
-                tlsSetting.fingerprint?.let {
-                    val utlsIndex = Utils.arrayFind(uTlsItems, tlsSetting.fingerprint)
-                    sp_stream_fingerprint?.setSelection(utlsIndex)
-                }
-                tlsSetting.alpn?.let {
-                    val alpnIndex = Utils.arrayFind(alpns, Utils.removeWhiteSpace(tlsSetting.alpn.joinToString())!!)
-                    sp_stream_alpn?.setSelection(alpnIndex)
-                }
-
+        }
+        // allowInsecure pre-selected true unless a TLS profile stored false.
+        sp_allow_insecure?.setSelection(1)
+        (streamSetting.tlsSettings ?: streamSetting.xtlsSettings)?.let { tlsSetting ->
+            val allowinsecure = Utils.arrayFind(allowinsecures, tlsSetting.allowInsecure.toString())
+            if (allowinsecure >= 0) {
+                sp_allow_insecure?.setSelection(allowinsecure)
+            }
+            et_sni?.text = Utils.getEditable(tlsSetting.serverName)
+            tlsSetting.fingerprint?.let {
+                val utlsIndex = Utils.arrayFind(uTlsItems, it)
+                if (utlsIndex >= 0) sp_stream_fingerprint?.setSelection(utlsIndex)
+            }
+            tlsSetting.alpn?.let {
+                val alpnIndex = Utils.arrayFind(alpns, Utils.removeWhiteSpace(it.joinToString()).orEmpty())
+                if (alpnIndex >= 0) sp_stream_alpn?.setSelection(alpnIndex)
             }
         }
-        val network = Utils.arrayFind(networks, streamSetting.network)
+        streamSetting.realitySettings?.let { r ->
+            et_sni?.text = Utils.getEditable(r.serverName.orEmpty())
+            et_public_key?.text = Utils.getEditable(r.publicKey.orEmpty())
+            et_short_id?.text = Utils.getEditable(r.shortId.orEmpty())
+            et_spider_x?.text = Utils.getEditable(r.spiderX.orEmpty())
+            val utlsIndex = Utils.arrayFind(uTlsItems, r.fingerprint ?: "chrome")
+            if (utlsIndex >= 0) sp_stream_fingerprint?.setSelection(utlsIndex)
+        }
+        et_extra?.text = Utils.getEditable(config.xhttpExtra.orEmpty())
+        sp_mux_state?.setSelection((config.muxState ?: 0).coerceIn(0, 2))
+        val boundNetwork = if (streamSetting.network == "splithttp") "xhttp" else streamSetting.network
+        val network = Utils.arrayFind(networks, boundNetwork)
         if (network >= 0) {
             sp_network?.setSelection(network)
         }
@@ -210,8 +264,15 @@ class ServerActivity : BaseActivity() {
         et_request_host?.text = null
         et_path?.text = null
         sp_stream_security?.setSelection(0)
-        sp_allow_insecure?.setSelection(0)
+        sp_allow_insecure?.setSelection(1)
         et_sni?.text = null
+        et_public_key?.text = null
+        et_short_id?.text = null
+        et_spider_x?.text = null
+        et_extra?.text = null
+        sp_mux_state?.setSelection(0)
+        sp_stream_fingerprint?.setSelection(0)
+        sp_stream_alpn?.setSelection(0)
 
         //et_security.text = null
         sp_flow?.setSelection(0)
@@ -261,8 +322,11 @@ class ServerActivity : BaseActivity() {
         config.outboundBean?.settings?.servers?.get(0)?.let { server ->
             saveServers(server, port, config)
         }
-        config.outboundBean?.streamSettings?.let {
-            saveStreamSettings(it)
+        val streamOk = config.outboundBean?.streamSettings?.let {
+            saveStreamSettings(it, config)
+        } ?: true
+        if (!streamOk) {
+            return false
         }
         if(config.subscriptionId.isEmpty() && !subscriptionId.isNullOrEmpty()) {
             config.subscriptionId = subscriptionId!!
@@ -305,7 +369,7 @@ class ServerActivity : BaseActivity() {
         } else if (config.configType == EConfigType.TROJAN) {
             server.password = et_id.text.toString().trim()
             server.flow =
-                    if (streamSecuritys[sp_stream_security?.selectedItemPosition ?: 0] == V2rayConfig.XTLS) {
+                    if (streamSecuritys[sp_stream_security?.selectedItemPosition ?: 0].isNotEmpty()) {
                         flows[sp_flow?.selectedItemPosition ?: 0]
                     } else {
                         ""
@@ -313,38 +377,74 @@ class ServerActivity : BaseActivity() {
         }
     }
 
-    private fun saveStreamSettings(streamSetting: V2rayConfig.OutboundBean.StreamSettingsBean) {
-        val network = sp_network?.selectedItemPosition ?: return
-        val type = sp_header_type?.selectedItemPosition ?: return
-        val requestHost = et_request_host?.text?.toString()?.trim() ?: return
-        val path = et_path?.text?.toString()?.trim() ?: return
-        val sniField = et_sni?.text?.toString()?.trim() ?: return
-        val allowInsecureField = sp_allow_insecure?.selectedItemPosition ?: return
-        val streamSecurity = sp_stream_security?.selectedItemPosition ?: return
-        var utlsIndex = sp_stream_fingerprint?.selectedItemPosition ?: return
-        var alpnIndex = sp_stream_alpn?.selectedItemPosition ?: return
+    private fun saveStreamSettings(streamSetting: V2rayConfig.OutboundBean.StreamSettingsBean, config: ServerConfig): Boolean {
+        val network = sp_network?.selectedItemPosition ?: return true
+        val types = transportTypes(networks[network])
+        val type = (sp_header_type?.selectedItemPosition ?: 0).coerceIn(0, types.size - 1)
+        val requestHost = et_request_host?.text?.toString()?.trim() ?: return true
+        val path = et_path?.text?.toString()?.trim() ?: return true
+        val sniField = et_sni?.text?.toString()?.trim() ?: return true
+        val allowInsecureField = sp_allow_insecure?.selectedItemPosition ?: return true
+        val streamSecurity = sp_stream_security?.selectedItemPosition ?: return true
+        val utlsIndex = sp_stream_fingerprint?.selectedItemPosition ?: return true
+        val alpnIndex = sp_stream_alpn?.selectedItemPosition ?: return true
+        val security = streamSecuritys[streamSecurity]
 
         var sni = streamSetting.populateTransportSettings(
                 transport = networks[network],
-                headerType = transportTypes(networks[network])[type],
+                headerType = types[type],
                 host = requestHost,
                 path = path,
                 seed = path,
                 quicSecurity = requestHost,
                 key = path,
-                mode = transportTypes(networks[network])[type],
-                serviceName = path
+                mode = types[type],
+                serviceName = path,
+                authority = requestHost,
+                xhttpMode = if (networks[network] == "xhttp") types[type] else null
         )
         if (sniField.isNotBlank()) {
             sni = sniField
         }
+        if (security == V2rayConfig.REALITY) {
+            val pbk = et_public_key?.text?.toString()?.trim()
+            val sid = et_short_id?.text?.toString()?.trim()
+            when {
+                sni.isBlank() -> { toast(R.string.toast_reality_missing_sni); return false }
+                pbk.isNullOrBlank() -> { toast(R.string.toast_reality_missing_pbk); return false }
+                !Utils.isValidRealityPublicKey(pbk) -> { toast(R.string.toast_reality_invalid_pbk); return false }
+                !Utils.isValidRealityShortId(sid) -> { toast(R.string.toast_reality_invalid_sid); return false }
+            }
+        }
+        if (networks[network] == "xhttp") {
+            val extra = et_extra?.text?.toString()?.trim()
+            if (!extra.isNullOrBlank()) {
+                val valid = try {
+                    com.google.gson.JsonParser.parseString(extra).isJsonObject
+                } catch (e: Exception) {
+                    false
+                }
+                if (!valid) {
+                    toast(R.string.toast_xhttp_extra_invalid)
+                    return false
+                }
+                config.xhttpExtra = extra
+            } else {
+                config.xhttpExtra = null
+            }
+        }
+        config.muxState = sp_mux_state?.selectedItemPosition ?: 0
         val allowInsecure = if (allowinsecures[allowInsecureField].isBlank()) {
-            settingsStorage?.decodeBool(PREF_ALLOW_INSECURE) ?: false
+            settingsStorage?.decodeBool(PREF_ALLOW_INSECURE, true) ?: true
         } else {
             allowinsecures[allowInsecureField].toBoolean()
         }
 
-        streamSetting.populateTlsSettings(streamSecuritys[streamSecurity], allowInsecure, sni, uTlsItems[utlsIndex], alpns[alpnIndex])
+        streamSetting.populateTlsSettings(security, allowInsecure, sni, uTlsItems[utlsIndex], alpns[alpnIndex],
+                et_public_key?.text?.toString()?.trim(),
+                et_short_id?.text?.toString()?.trim(),
+                et_spider_x?.text?.toString()?.trim())
+        return true
     }
 
     private fun transportTypes(network: String?): Array<out String> {
@@ -354,6 +454,8 @@ class ServerActivity : BaseActivity() {
             kcpAndQuicTypes
         } else if (network == "grpc") {
             grpcModes
+        } else if (network == "xhttp") {
+            xhttpModes
         } else {
             arrayOf("---")
         }

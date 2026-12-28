@@ -34,7 +34,10 @@ object SpeedtestUtil {
 
     fun realPing(config: String): Long {
         return try {
-            Libv2ray.measureOutboundDelay(config, AppConfig.DelayTestUrl)
+            // Plain-HTTP DelayTestUrl (Mod2); custom delay-test URL respected.
+            val custom = MmkvManager.decodeSettingsString(AppConfig.PREF_DELAY_TEST_URL)
+            val url = if (!custom.isNullOrBlank()) custom else AppConfig.DelayTestUrl
+            Libv2ray.measureOutboundDelay(config, url)
         } catch (e: Exception) {
             Log.d(AppConfig.ANG_PACKAGE, "realPing: $e")
             -1L

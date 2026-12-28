@@ -13,4 +13,10 @@ data class VmessQRCode(var v: String = "",
                        var path: String = "",
                        var tls: String = "",
                        var sni: String = "",
-                       var alpn: String = "")
+                       var alpn: String = "",
+                       // Mod2: uTLS fingerprint + Reality fields (non-standard
+                       // QR keys, round-tripped by this app; ignored elsewhere)
+                       var fp: String = "",
+                       var pbk: String = "",
+                       var sid: String = "",
+                       var spx: String = "")

@@ -42,6 +42,11 @@ class SettingsActivity : BaseActivity() {
 //        val tgGroup: Preference by lazy { findPreference(PREF_TG_GROUP) }
 
         private val mode by lazy { findPreference<ListPreference>(AppConfig.PREF_MODE) }
+        private val muxEnabled by lazy { findPreference<CheckBoxPreference>(AppConfig.PREF_MUX_ENABLED) }
+        private val muxConcurrency by lazy { findPreference<EditTextPreference>(AppConfig.PREF_MUX_CONCURRENCY) }
+        private val muxXudpConcurrency by lazy { findPreference<EditTextPreference>(AppConfig.PREF_MUX_XUDP_CONCURRENCY) }
+        private val muxXudpQuic by lazy { findPreference<ListPreference>(AppConfig.PREF_MUX_XUDP_QUIC) }
+        private val delayTestUrl by lazy { findPreference<EditTextPreference>(AppConfig.PREF_DELAY_TEST_URL) }
 
         override fun onCreatePreferences(bundle: Bundle?, s: String?) {
             addPreferencesFromResource(R.xml.pref_settings)
@@ -120,6 +125,27 @@ class SettingsActivity : BaseActivity() {
                 true
             }
             mode?.dialogLayoutResource = R.layout.preference_with_help_link
+            muxEnabled?.setOnPreferenceChangeListener { _, any ->
+                updateMux(any as Boolean)
+                true
+            }
+            muxConcurrency?.setOnPreferenceChangeListener { _, any ->
+                muxConcurrency?.summary = (any as String).ifEmpty { "32" }
+                true
+            }
+            muxXudpConcurrency?.setOnPreferenceChangeListener { _, any ->
+                muxXudpConcurrency?.summary = (any as String).ifEmpty { "16" }
+                true
+            }
+            delayTestUrl?.setOnPreferenceChangeListener { _, any ->
+                val nval = any as String
+                delayTestUrl?.summary = if (nval.isEmpty()) {
+                    getString(R.string.summary_pref_delay_test_url)
+                } else {
+                    nval
+                }
+                true
+            }
             //loglevel.summary = "LogLevel"
         }
 
@@ -152,6 +178,23 @@ class SettingsActivity : BaseActivity() {
             if (TextUtils.isEmpty(httpPort?.summary)) {
                 httpPort?.summary = AppConfig.PORT_HTTP
             }
+            updateMux(defaultSharedPreferences.getBoolean(AppConfig.PREF_MUX_ENABLED, true))
+            muxConcurrency?.summary =
+                defaultSharedPreferences.getString(AppConfig.PREF_MUX_CONCURRENCY, "32")
+            muxXudpConcurrency?.summary =
+                defaultSharedPreferences.getString(AppConfig.PREF_MUX_XUDP_CONCURRENCY, "16")
+            val delayUrl = defaultSharedPreferences.getString(AppConfig.PREF_DELAY_TEST_URL, "")
+            delayTestUrl?.summary = if (delayUrl.isNullOrEmpty()) {
+                getString(R.string.summary_pref_delay_test_url)
+            } else {
+                delayUrl
+            }
+        }
+
+        private fun updateMux(enabled: Boolean) {
+            muxConcurrency?.isEnabled = enabled
+            muxXudpConcurrency?.isEnabled = enabled
+            muxXudpQuic?.isEnabled = enabled
         }
 
         private fun updateMode(mode: String?) {

@@ -30,6 +30,7 @@ data class V2rayConfig(
 
         const val TLS = "tls"
         const val XTLS = "xtls"
+        const val REALITY = "reality"
         const val HTTP = "http"
     }
 
@@ -66,7 +67,7 @@ data class V2rayConfig(
                             var streamSettings: StreamSettingsBean? = null,
                             val proxySettings: Any? = null,
                             val sendThrough: String? = null,
-                            val mux: MuxBean? = MuxBean(false)) {
+                            var mux: MuxBean? = MuxBean(false)) {
 
         data class OutSettingsBean(var vnext: List<VnextBean>? = null,
                                    var servers: List<ServersBean>? = null,
@@ -132,6 +133,9 @@ data class V2rayConfig(
                                       var quicSettings: QuicSettingBean? = null,
                                       var xtlsSettings: TlsSettingsBean? = null,
                                       var grpcSettings: GrpcSettingsBean? = null,
+                                      var httpupgradeSettings: HttpUpgradeSettingsBean? = null,
+                                      var xhttpSettings: XhttpSettingsBean? = null,
+                                      var realitySettings: RealitySettingsBean? = null,
                                       val dsSettings: Any? = null,
                                       val sockopt: Any? = null
         ) {
@@ -181,12 +185,12 @@ data class V2rayConfig(
 
             data class TlsSettingsBean(var allowInsecure: Boolean = false,
                                        var serverName: String = "",
-                                       val alpn: List<String>? = null,
+                                       var alpn: List<String>? = null,
                                        val minVersion: String? = null,
                                        val maxVersion: String? = null,
                                        val preferServerCipherSuites: Boolean? = null,
                                        val cipherSuites: String? = null,
-                                       val fingerprint: String? = null,
+                                       var fingerprint: String? = null,
                                        val certificates: List<Any>? = null,
                                        val disableSystemRoot: Boolean? = null,
                                        val enableSessionResumption: Boolean? = null)
@@ -198,12 +202,49 @@ data class V2rayConfig(
             }
 
             data class GrpcSettingsBean(var serviceName: String = "",
-                                        var multiMode: Boolean? = null)
+                                        var multiMode: Boolean? = null,
+                                        var authority: String? = null,
+                                        var idle_timeout: Int? = null,
+                                        var health_check_timeout: Int? = null)
+
+            data class HttpUpgradeSettingsBean(var path: String = "/",
+                                               var host: String = "",
+                                               val acceptProxyProtocol: Boolean? = null)
+
+            // extra is parsed from ServerConfig.xhttpExtra (raw string)
+            // at config-gen time only; never stored as an object here.
+            data class XhttpSettingsBean(var path: String = "/",
+                                         var host: String = "",
+                                         var mode: String? = null,
+                                         var extra: Any? = null)
+
+            /**
+             * Mod2 Reality settings: ONLY these five fields, ever.
+             * Structurally cannot emit allowInsecure/alpn/show, which
+             * inside realitySettings was the prime EOF suspect in the
+             * 1.9.39 Mod line.
+             */
+            data class RealitySettingsBean(var serverName: String? = null,
+                                           var fingerprint: String? = null,
+                                           var publicKey: String? = null,
+                                           var shortId: String? = null,
+                                           var spiderX: String? = null)
 
             fun populateTransportSettings(transport: String, headerType: String?, host: String?, path: String?, seed: String?,
-                                          quicSecurity: String?, key: String?, mode: String?, serviceName: String?): String {
+                                          quicSecurity: String?, key: String?, mode: String?, serviceName: String?,
+                                          authority: String? = null, xhttpMode: String? = null): String {
                 var sni = ""
-                network = transport
+                network = if (transport == "splithttp") "xhttp" else transport
+                // Clear stale transport beans so switching transport in
+                // the form never emits the previous transport settings.
+                tcpSettings = null
+                kcpSettings = null
+                wsSettings = null
+                httpSettings = null
+                quicSettings = null
+                grpcSettings = null
+                httpupgradeSettings = null
+                xhttpSettings = null
                 when (network) {
                     "tcp" -> {
                         val tcpSetting = TcpSettingsBean()
@@ -258,32 +299,78 @@ data class V2rayConfig(
                         val grpcSetting = GrpcSettingsBean()
                         grpcSetting.multiMode = mode == "multi"
                         grpcSetting.serviceName = serviceName ?: ""
-                        sni = host ?: ""
+                        grpcSetting.authority = authority?.takeIf { it.isNotBlank() }
+                        grpcSetting.idle_timeout = 60
+                        grpcSetting.health_check_timeout = 20
+                        sni = grpcSetting.authority ?: host ?: ""
                         grpcSettings = grpcSetting
+                    }
+                    "httpupgrade" -> {
+                        val setting = HttpUpgradeSettingsBean()
+                        setting.host = host ?: ""
+                        sni = setting.host
+                        setting.path = if (path.isNullOrEmpty()) "/" else path
+                        httpupgradeSettings = setting
+                    }
+                    "xhttp" -> {
+                        val setting = XhttpSettingsBean()
+                        setting.host = host ?: ""
+                        sni = setting.host
+                        setting.path = if (path.isNullOrEmpty()) "/" else path
+                        setting.mode = xhttpMode?.takeIf { it.isNotBlank() }
+                            ?: mode?.takeIf { it.isNotBlank() } ?: "auto"
+                        xhttpSettings = setting
                     }
                 }
                 return sni
             }
 
-            fun populateTlsSettings(streamSecurity: String, allowInsecure: Boolean, sni: String, fingerprint: String?, alpns: String?) {
-                security = streamSecurity
-                val tlsSetting = TlsSettingsBean(
-                    allowInsecure = allowInsecure,
-                    serverName = sni,
-                    fingerprint = fingerprint,
-                    alpn = if (alpns.isNullOrEmpty()) null else alpns.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                )
-                if (security == TLS) {
-                    tlsSettings = tlsSetting
-                    xtlsSettings = null
-                } else if (security == XTLS) {
-                    tlsSettings = null
-                    xtlsSettings = tlsSetting
+            fun populateTlsSettings(streamSecurity: String, allowInsecure: Boolean, sni: String, fingerprint: String?, alpns: String?,
+                                    publicKey: String? = null, shortId: String? = null, spiderX: String? = null) {
+                // Old xtls profiles map to tls (core dropped xtls security;
+                // Vision flow is preserved separately on the user/server).
+                security = when (streamSecurity) {
+                    TLS, XTLS -> TLS
+                    REALITY -> REALITY
+                    else -> ""
+                }
+                when (security) {
+                    TLS -> {
+                        tlsSettings = TlsSettingsBean(
+                            allowInsecure = allowInsecure,
+                            serverName = sni,
+                            fingerprint = fingerprint?.takeIf { it.isNotBlank() },
+                            alpn = if (alpns.isNullOrEmpty()) null else alpns.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                        )
+                        xtlsSettings = null
+                        realitySettings = null
+                    }
+                    REALITY -> {
+                        // allowInsecure/alpn are TLS-only and are never
+                        // emitted here; fingerprint defaults to chrome.
+                        tlsSettings = null
+                        xtlsSettings = null
+                        realitySettings = RealitySettingsBean(
+                            serverName = sni.takeIf { it.isNotBlank() },
+                            fingerprint = fingerprint?.takeIf { it.isNotBlank() } ?: "chrome",
+                            publicKey = publicKey?.trim()?.takeIf { it.isNotEmpty() },
+                            shortId = shortId?.trim()?.takeIf { it.isNotEmpty() },
+                            spiderX = spiderX?.takeIf { it.isNotBlank() }
+                        )
+                    }
+                    else -> {
+                        tlsSettings = null
+                        xtlsSettings = null
+                        realitySettings = null
+                    }
                 }
             }
         }
 
-        data class MuxBean(var enabled: Boolean, var concurrency: Int = 8)
+        data class MuxBean(var enabled: Boolean,
+                           var concurrency: Int? = 8,
+                           var xudpConcurrency: Int? = null,
+                           var xudpProxyUDP443: String? = null)
 
         fun getServerAddress(): String? {
             if (protocol.equals(EConfigType.VMESS.name, true)
@@ -376,8 +463,26 @@ data class V2rayConfig(
                     "grpc" -> {
                         val grpcSetting = streamSettings?.grpcSettings ?: return null
                         listOf(if (grpcSetting.multiMode == true) "multi" else "gun",
-                                "",
+                                grpcSetting.authority.orEmpty(),
                                 grpcSetting.serviceName)
+                    }
+                    "httpupgrade" -> {
+                        val setting = streamSettings?.httpupgradeSettings ?: return null
+                        listOf("",
+                                setting.host,
+                                setting.path)
+                    }
+                    "xhttp", "splithttp" -> {
+                        val setting = streamSettings?.xhttpSettings ?: return null
+                        listOf(setting.mode ?: "auto",
+                                setting.host,
+                                setting.path)
+                    }
+                    "http" -> {
+                        val h2Setting = streamSettings?.httpSettings ?: return null
+                        listOf("",
+                                h2Setting.host.joinToString(),
+                                h2Setting.path)
                     }
                     else -> null
                 }

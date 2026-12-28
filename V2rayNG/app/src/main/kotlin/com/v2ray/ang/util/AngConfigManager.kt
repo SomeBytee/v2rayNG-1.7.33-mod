@@ -15,6 +15,7 @@ import com.v2ray.ang.AppConfig.HTTP_PROTOCOL
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.*
 import com.v2ray.ang.dto.V2rayConfig.Companion.DEFAULT_SECURITY
+import com.v2ray.ang.dto.V2rayConfig.Companion.REALITY
 import com.v2ray.ang.dto.V2rayConfig.Companion.TLS
 import com.v2ray.ang.util.MmkvManager.KEY_SELECTED_SERVER
 import java.net.URI
@@ -75,7 +76,6 @@ object AngConfigManager {
             AppConfig.PREF_SPEED_ENABLED,
             AppConfig.PREF_PROXY_SHARING,
             AppConfig.PREF_LOCAL_DNS_ENABLED,
-            AppConfig.PREF_ALLOW_INSECURE,
             AppConfig.PREF_PREFER_IPV6,
             AppConfig.PREF_PER_APP_PROXY,
             AppConfig.PREF_BYPASS_APPS,
@@ -83,6 +83,7 @@ object AngConfigManager {
             settingsStorage?.encode(key, sharedPreferences.getBoolean(key, false))
         }
         settingsStorage?.encode(AppConfig.PREF_SNIFFING_ENABLED, sharedPreferences.getBoolean(AppConfig.PREF_SNIFFING_ENABLED, true))
+        settingsStorage?.encode(AppConfig.PREF_ALLOW_INSECURE, sharedPreferences.getBoolean(AppConfig.PREF_ALLOW_INSECURE, true))
         settingsStorage?.encode(AppConfig.PREF_PER_APP_PROXY_SET, sharedPreferences.getStringSet(AppConfig.PREF_PER_APP_PROXY_SET, setOf()))
     }
 
@@ -139,7 +140,7 @@ object AngConfigManager {
                             vmessBean.requestHost, vmessBean.path, vmessBean.path, vmessBean.requestHost, vmessBean.path,
                             vmessBean.headerType, vmessBean.path)
                     val allowInsecure = if (vmessBean.allowInsecure.isBlank()) {
-                        settingsStorage?.decodeBool(AppConfig.PREF_ALLOW_INSECURE) ?: false
+                        settingsStorage?.decodeBool(AppConfig.PREF_ALLOW_INSECURE, true) ?: true
                     } else {
                         vmessBean.allowInsecure.toBoolean()
                     }
@@ -181,15 +182,12 @@ object AngConfigManager {
             }
 
             var config: ServerConfig? = null
-            val allowInsecure = settingsStorage?.decodeBool(AppConfig.PREF_ALLOW_INSECURE) ?: false
+            val allowInsecure = settingsStorage?.decodeBool(AppConfig.PREF_ALLOW_INSECURE, true) ?: true
             if (str.startsWith(EConfigType.VMESS.protocolScheme)) {
                 config = ServerConfig.create(EConfigType.VMESS)
                 val streamSetting = config.outboundBean?.streamSettings ?: return -1
 
-                var fingerprint = streamSetting.tlsSettings?.fingerprint
-
-
-                if (!tryParseNewVmess(str, config, allowInsecure)) {
+                if (!tryParseNewVmess(str, config, allowInsecure) && !tryParseVmessStd(str, config)) {
                     if (str.indexOf("?") > 0) {
                         if (!tryResolveVmess4Kitsunebi(str, config)) {
                             return R.string.toast_incorrect_protocol
@@ -218,12 +216,19 @@ object AngConfigManager {
                             vnext.users[0].security = if (TextUtils.isEmpty(vmessQRCode.scy)) DEFAULT_SECURITY else vmessQRCode.scy
                             vnext.users[0].alterId = Utils.parseInt(vmessQRCode.aid)
                         }
-                        val sni = streamSetting.populateTransportSettings(vmessQRCode.net, vmessQRCode.type, vmessQRCode.host,
-                                vmessQRCode.path, vmessQRCode.path, vmessQRCode.host, vmessQRCode.path, vmessQRCode.type, vmessQRCode.path)
-
-
+                        val net = normalizeNetwork(vmessQRCode.net)
+                        val sni = streamSetting.populateTransportSettings(net, vmessQRCode.type, vmessQRCode.host,
+                                vmessQRCode.path, vmessQRCode.path, vmessQRCode.host, vmessQRCode.path, vmessQRCode.type, vmessQRCode.path,
+                                authority = vmessQRCode.host,
+                                xhttpMode = if (net == "xhttp") vmessQRCode.type else null)
+                        val qrSni = if (TextUtils.isEmpty(vmessQRCode.sni)) sni else vmessQRCode.sni
+                        if (vmessQRCode.tls == REALITY) {
+                            val err = validateReality(qrSni, vmessQRCode.pbk, vmessQRCode.sid)
+                            if (err != 0) return err
+                        }
                         streamSetting.populateTlsSettings(vmessQRCode.tls, allowInsecure,
-                                if (TextUtils.isEmpty(vmessQRCode.sni)) sni else vmessQRCode.sni, fingerprint, vmessQRCode.alpn)
+                                qrSni, vmessQRCode.fp, vmessQRCode.alpn,
+                                vmessQRCode.pbk, vmessQRCode.sid, vmessQRCode.spx)
                     }
                 }
             } else if (str.startsWith(EConfigType.SHADOWSOCKS.protocolScheme)) {
@@ -298,20 +303,10 @@ object AngConfigManager {
                 config.remarks = Utils.urlDecode(uri.fragment ?: "")
 
                 var flow = ""
-                var fingerprint = config.outboundBean?.streamSettings?.tlsSettings?.fingerprint
-                if (uri.rawQuery != null) {
-                    val queryParam = uri.rawQuery.split("&")
-                        .associate { it.split("=").let { (k, v) -> k to Utils.urlDecode(v) } }
-
-                    val sni = config.outboundBean?.streamSettings?.populateTransportSettings(queryParam["type"] ?: "tcp", queryParam["headerType"],
-                        queryParam["host"], queryParam["path"], queryParam["seed"], queryParam["quicSecurity"], queryParam["key"],
-                        queryParam["mode"], queryParam["serviceName"])
-                    config.outboundBean?.streamSettings?.populateTlsSettings(queryParam["security"] ?: TLS, allowInsecure, queryParam["sni"] ?: sni!!, fingerprint, queryParam["alpn"])
-                    flow = queryParam["flow"] ?: ""
-                } else {
-
-                    config.outboundBean?.streamSettings?.populateTlsSettings(TLS, allowInsecure, "", fingerprint, null)
-                }
+                val queryParam = parseQuery(uri.rawQuery)
+                val err = applyQueryToStreamSettings(config, queryParam, TLS)
+                if (err != 0) return err
+                flow = queryParam["flow"] ?: "" 
 
                 config.outboundBean?.settings?.servers?.get(0)?.let { server ->
                     server.address = uri.idnHost
@@ -321,11 +316,8 @@ object AngConfigManager {
                 }
             } else if (str.startsWith(EConfigType.VLESS.protocolScheme)) {
                 val uri = URI(Utils.fixIllegalUrl(str))
-                val queryParam = uri.rawQuery.split("&")
-                    .associate { it.split("=").let { (k, v) -> k to Utils.urlDecode(v) } }
+                val queryParam = parseQuery(uri.rawQuery)
                 config = ServerConfig.create(EConfigType.VLESS)
-                val streamSetting = config.outboundBean?.streamSettings ?: return -1
-                var fingerprint = streamSetting.tlsSettings?.fingerprint
 
                 config.remarks = Utils.urlDecode(uri.fragment ?: "")
                 config.outboundBean?.settings?.vnext?.get(0)?.let { vnext ->
@@ -333,13 +325,10 @@ object AngConfigManager {
                     vnext.port = uri.port
                     vnext.users[0].id = uri.userInfo
                     vnext.users[0].encryption = queryParam["encryption"] ?: "none"
-                    vnext.users[0].flow =queryParam["flow"] ?: ""
+                    vnext.users[0].flow = queryParam["flow"] ?: ""
                 }
-
-                val sni = streamSetting.populateTransportSettings(queryParam["type"] ?: "tcp", queryParam["headerType"],
-                        queryParam["host"], queryParam["path"], queryParam["seed"], queryParam["quicSecurity"], queryParam["key"],
-                        queryParam["mode"], queryParam["serviceName"])
-                streamSetting.populateTlsSettings(queryParam["security"] ?: "", allowInsecure, queryParam["sni"] ?: sni, fingerprint, queryParam["alpn"])
+                val err = applyQueryToStreamSettings(config, queryParam, "")
+                if (err != 0) return err
             }
             if (config == null){
                 return R.string.toast_incorrect_protocol
@@ -358,17 +347,146 @@ object AngConfigManager {
         return 0
     }
 
+
+    /**
+     * Mod2 query parsing: split on first '=' only, percent-decode
+     * (preserves '+'/'=' in Reality pbk/spx and XHTTP extra JSON).
+     */
+    private fun parseQuery(rawQuery: String?): Map<String, String> {
+        if (rawQuery.isNullOrEmpty()) return emptyMap()
+        val map = LinkedHashMap<String, String>()
+        for (part in rawQuery.split("&")) {
+            if (part.isEmpty()) continue
+            val idx = part.indexOf('=')
+            if (idx < 0) {
+                map[Utils.percentDecode(part)] = ""
+            } else {
+                map[Utils.percentDecode(part.substring(0, idx))] =
+                    Utils.percentDecode(part.substring(idx + 1))
+            }
+        }
+        return map
+    }
+
+    private fun normalizeNetwork(network: String?): String {
+        return when (network?.lowercase()) {
+            "splithttp" -> "xhttp"
+            "quic" -> {
+                Log.d(AppConfig.ANG_PACKAGE, "mod1733: quic transport imported as tcp (core dropped quic)")
+                "tcp"
+            }
+            null, "" -> "tcp"
+            else -> network.lowercase()
+        }
+    }
+
+    /** allowInsecure/insecure param: absent -> setting (default ON);
+     *  explicit 0/false respected, 1/true -> true. TLS only. */
+    private fun parseAllowInsecure(queryParam: Map<String, String>): Boolean {
+        val raw = queryParam["allowInsecure"] ?: queryParam["insecure"]
+        if (raw.isNullOrBlank()) {
+            return settingsStorage?.decodeBool(AppConfig.PREF_ALLOW_INSECURE, true) ?: true
+        }
+        return raw == "1" || raw.equals("true", ignoreCase = true)
+    }
+
+    private fun isValidXhttpExtra(extra: String?): Boolean {
+        if (extra.isNullOrBlank()) return true
+        return try {
+            com.google.gson.JsonParser.parseString(extra).isJsonObject
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Named Reality validation errors (0 = ok), never silent EOF. */
+    private fun validateReality(sni: String?, pbk: String?, sid: String?): Int {
+        if (sni.isNullOrBlank()) return R.string.toast_reality_missing_sni
+        if (pbk.isNullOrBlank()) return R.string.toast_reality_missing_pbk
+        if (!Utils.isValidRealityPublicKey(pbk)) return R.string.toast_reality_invalid_pbk
+        if (!Utils.isValidRealityShortId(sid)) return R.string.toast_reality_invalid_sid
+        return 0
+    }
+
+    /**
+     * One shared parser for VLESS / Trojan / VMess-std query links:
+     * transports incl. xhttp/httpupgrade, security tls/reality,
+     * pbk/sid/spx/fp/sni/alpn, allowInsecure. Returns 0 or a toast
+     * string resource id naming the validation failure.
+     */
+    private fun applyQueryToStreamSettings(
+        config: ServerConfig,
+        queryParam: Map<String, String>,
+        defaultSecurity: String
+    ): Int {
+        val streamSetting = config.outboundBean?.streamSettings ?: return -1
+        val network = normalizeNetwork(queryParam["type"])
+        val sniFromTransport = streamSetting.populateTransportSettings(
+            network, queryParam["headerType"],
+            queryParam["host"], queryParam["path"], queryParam["seed"],
+            queryParam["quicSecurity"], queryParam["key"],
+            queryParam["mode"], queryParam["serviceName"],
+            authority = queryParam["authority"] ?: queryParam["host"],
+            xhttpMode = queryParam["mode"]
+        )
+        if (!queryParam["extra"].isNullOrBlank()) {
+            if (!isValidXhttpExtra(queryParam["extra"])) {
+                return R.string.toast_xhttp_extra_invalid
+            }
+            config.xhttpExtra = queryParam["extra"]
+        }
+        val security = when (val raw = queryParam["security"]?.lowercase()) {
+            TLS, REALITY -> raw ?: ""
+            "xtls" -> TLS
+            null -> defaultSecurity
+            else -> ""
+        }
+        val sni = queryParam["sni"]?.takeIf { it.isNotBlank() } ?: sniFromTransport
+        if (security == REALITY) {
+            val err = validateReality(sni, queryParam["pbk"], queryParam["sid"])
+            if (err != 0) return err
+        }
+        streamSetting.populateTlsSettings(
+            security, parseAllowInsecure(queryParam), sni,
+            queryParam["fp"], queryParam["alpn"],
+            queryParam["pbk"], queryParam["sid"], queryParam["spx"]
+        )
+        return 0
+    }
+
+    /** VMess standard URI: vmess://uuid@host:port?query#remarks */
+    private fun tryParseVmessStd(uriString: String, config: ServerConfig): Boolean {
+        return runCatching {
+            val uri = URI(Utils.fixIllegalUrl(uriString))
+            check(uri.scheme == "vmess")
+            val uuid = uri.userInfo ?: error("no user info")
+            check(!uuid.contains(":"))
+            check(uri.host != null && uri.port > 0)
+            val queryParam = parseQuery(uri.rawQuery)
+            check(queryParam.isNotEmpty())
+            config.remarks = Utils.urlDecode(uri.fragment ?: "")
+            config.outboundBean?.settings?.vnext?.get(0)?.let { vnext ->
+                vnext.address = uri.idnHost
+                vnext.port = uri.port
+                vnext.users[0].id = uuid
+                vnext.users[0].security = queryParam["encryption"] ?: DEFAULT_SECURITY
+                vnext.users[0].alterId = Utils.parseInt(queryParam["alterId"])
+            }
+            check(applyQueryToStreamSettings(config, queryParam, "") == 0)
+            true
+        }.getOrElse { false }
+    }
+
     private fun tryParseNewVmess(uriString: String, config: ServerConfig, allowInsecure: Boolean): Boolean {
         return runCatching {
             val uri = URI(uriString)
             check(uri.scheme == "vmess")
             val (_, protocol, tlsStr, uuid, alterId) =
-                    Regex("(tcp|http|ws|kcp|quic|grpc)(\\+tls)?:([0-9a-z]{8}-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{12})")
+                    Regex("(tcp|http|ws|kcp|quic|grpc|httpupgrade|xhttp|splithttp)(\\+tls)?:([0-9a-z]{8}-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{12})")
                             .matchEntire(uri.userInfo)?.groupValues
                             ?: error("parse user info fail.")
             val tls = tlsStr.isNotBlank()
-            val queryParam = uri.rawQuery.split("&")
-                .associate { it.split("=").let { (k, v) -> k to Utils.urlDecode(v) } }
+            val queryParam = parseQuery(uri.rawQuery)
 
             val streamSetting = config.outboundBean?.streamSettings ?: return false
             config.remarks = Utils.urlDecode(uri.fragment ?: "")
@@ -379,12 +497,25 @@ object AngConfigManager {
                 vnext.users[0].security = DEFAULT_SECURITY
                 vnext.users[0].alterId = alterId.toInt()
             }
-            var fingerprint = streamSetting.tlsSettings?.fingerprint
-            val sni = streamSetting.populateTransportSettings(protocol, queryParam["type"],
+            val sni = streamSetting.populateTransportSettings(normalizeNetwork(protocol), queryParam["type"],
                     queryParam["host"]?.split("|")?.get(0) ?: "",
-                    queryParam["path"]?.takeIf { it.trim() != "/" } ?: "", queryParam["seed"], queryParam["security"],
-                    queryParam["key"], queryParam["mode"], queryParam["serviceName"])
-            streamSetting.populateTlsSettings(if (tls) TLS else "", allowInsecure, sni, fingerprint, null)
+                    queryParam["path"]?.takeIf { it.trim() != "/" } ?: "", queryParam["seed"], queryParam["quicSecurity"],
+                    queryParam["key"], queryParam["mode"], queryParam["serviceName"],
+                    authority = queryParam["authority"] ?: queryParam["host"],
+                    xhttpMode = queryParam["mode"])
+            val security = queryParam["security"]?.takeIf { it == TLS || it == REALITY }
+                ?: if (tls) TLS else ""
+            if (security == REALITY) {
+                val err = validateReality(queryParam["sni"] ?: sni, queryParam["pbk"], queryParam["sid"])
+                if (err != 0) error("reality validation failed")
+            }
+            if (!queryParam["extra"].isNullOrBlank()) {
+                if (!isValidXhttpExtra(queryParam["extra"])) error("xhttp extra invalid")
+                config.xhttpExtra = queryParam["extra"]
+            }
+            streamSetting.populateTlsSettings(security, parseAllowInsecure(queryParam),
+                    queryParam["sni"] ?: sni, queryParam["fp"], queryParam["alpn"],
+                    queryParam["pbk"], queryParam["sid"], queryParam["spx"])
             true
         }.getOrElse { false }
     }
@@ -476,8 +607,14 @@ object AngConfigManager {
                     vmessQRCode.scy = outbound.settings?.vnext?.get(0)?.users?.get(0)?.security.toString()
                     vmessQRCode.net = streamSetting.network
                     vmessQRCode.tls = streamSetting.security
-                    vmessQRCode.sni = streamSetting.tlsSettings?.serverName.orEmpty()
+                    vmessQRCode.sni = streamSetting.tlsSettings?.serverName
+                        ?: streamSetting.realitySettings?.serverName.orEmpty()
                     vmessQRCode.alpn = Utils.removeWhiteSpace(streamSetting.tlsSettings?.alpn?.joinToString()).orEmpty()
+                    vmessQRCode.fp = streamSetting.tlsSettings?.fingerprint
+                        ?: streamSetting.realitySettings?.fingerprint.orEmpty()
+                    vmessQRCode.pbk = streamSetting.realitySettings?.publicKey.orEmpty()
+                    vmessQRCode.sid = streamSetting.realitySettings?.shortId.orEmpty()
+                    vmessQRCode.spx = streamSetting.realitySettings?.spiderX.orEmpty()
                     outbound.getTransportSettingDetails()?.let { transportDetails ->
                         vmessQRCode.type = transportDetails[0]
                         vmessQRCode.host = transportDetails[1]
@@ -509,7 +646,7 @@ object AngConfigManager {
                 EConfigType.TROJAN -> {
                     val remark = "#" + Utils.urlEncode(config.remarks)
 
-                    val dicQuery = HashMap<String, String>()
+                    val dicQuery = LinkedHashMap<String, String>()
                     if (config.configType == EConfigType.VLESS) {
                         outbound.settings?.vnext?.get(0)?.users?.get(0)?.flow?.let {
                             if (!TextUtils.isEmpty(it)) {
@@ -528,12 +665,30 @@ object AngConfigManager {
                     }
 
                     dicQuery["security"] = streamSetting.security.ifEmpty { "none" }
-                    (streamSetting.tlsSettings?: streamSetting.xtlsSettings)?.let { tlsSetting ->
-                        if (!TextUtils.isEmpty(tlsSetting.serverName)) {
-                            dicQuery["sni"] = tlsSetting.serverName
+                    if (streamSetting.security == REALITY) {
+                        // Reality: sni/fp/pbk/sid/spx only; allowInsecure
+                        // and alpn are TLS-only and never exported here.
+                        streamSetting.realitySettings?.let { r ->
+                            if (!r.serverName.isNullOrEmpty()) dicQuery["sni"] = r.serverName!!
+                            if (!r.fingerprint.isNullOrEmpty()) dicQuery["fp"] = r.fingerprint!!
+                            if (!r.publicKey.isNullOrEmpty()) dicQuery["pbk"] = r.publicKey!!
+                            if (!r.shortId.isNullOrEmpty()) dicQuery["sid"] = r.shortId!!
+                            if (!r.spiderX.isNullOrEmpty()) dicQuery["spx"] = r.spiderX!!
                         }
-                        if (!tlsSetting.alpn.isNullOrEmpty() && tlsSetting.alpn.isNotEmpty()) {
-                            dicQuery["alpn"] = Utils.removeWhiteSpace(tlsSetting.alpn.joinToString()).orEmpty()
+                    } else {
+                        (streamSetting.tlsSettings ?: streamSetting.xtlsSettings)?.let { tlsSetting ->
+                            if (!TextUtils.isEmpty(tlsSetting.serverName)) {
+                                dicQuery["sni"] = tlsSetting.serverName
+                            }
+                            if (!tlsSetting.alpn.isNullOrEmpty()) {
+                                dicQuery["alpn"] = Utils.removeWhiteSpace(tlsSetting.alpn!!.joinToString()).orEmpty()
+                            }
+                            if (!tlsSetting.fingerprint.isNullOrEmpty()) {
+                                dicQuery["fp"] = tlsSetting.fingerprint!!
+                            }
+                            if (streamSetting.security == TLS) {
+                                dicQuery["allowInsecure"] = if (tlsSetting.allowInsecure) "1" else "0"
+                            }
                         }
                     }
                     dicQuery["type"] = streamSetting.network.ifEmpty { V2rayConfig.DEFAULT_NETWORK }
@@ -543,46 +698,67 @@ object AngConfigManager {
                             "tcp" -> {
                                 dicQuery["headerType"] = transportDetails[0].ifEmpty { "none" }
                                 if (!TextUtils.isEmpty(transportDetails[1])) {
-                                    dicQuery["host"] = Utils.urlEncode(transportDetails[1])
+                                    dicQuery["host"] = transportDetails[1]
+                                }
+                                if (!TextUtils.isEmpty(transportDetails[2])) {
+                                    dicQuery["path"] = transportDetails[2]
                                 }
                             }
                             "kcp" -> {
                                 dicQuery["headerType"] = transportDetails[0].ifEmpty { "none" }
                                 if (!TextUtils.isEmpty(transportDetails[2])) {
-                                    dicQuery["seed"] = Utils.urlEncode(transportDetails[2])
+                                    dicQuery["seed"] = transportDetails[2]
                                 }
                             }
-                            "ws" -> {
+                            "ws", "httpupgrade" -> {
                                 if (!TextUtils.isEmpty(transportDetails[1])) {
-                                    dicQuery["host"] = Utils.urlEncode(transportDetails[1])
+                                    dicQuery["host"] = transportDetails[1]
                                 }
                                 if (!TextUtils.isEmpty(transportDetails[2])) {
-                                    dicQuery["path"] = Utils.urlEncode(transportDetails[2])
+                                    dicQuery["path"] = transportDetails[2]
+                                }
+                            }
+                            "xhttp" -> {
+                                if (!TextUtils.isEmpty(transportDetails[1])) {
+                                    dicQuery["host"] = transportDetails[1]
+                                }
+                                if (!TextUtils.isEmpty(transportDetails[2])) {
+                                    dicQuery["path"] = transportDetails[2]
+                                }
+                                if (!TextUtils.isEmpty(transportDetails[0])) {
+                                    dicQuery["mode"] = transportDetails[0]
+                                }
+                                if (!config.xhttpExtra.isNullOrBlank()) {
+                                    dicQuery["extra"] = config.xhttpExtra!!
                                 }
                             }
                             "http", "h2" -> {
                                 dicQuery["type"] = "http"
                                 if (!TextUtils.isEmpty(transportDetails[1])) {
-                                    dicQuery["host"] = Utils.urlEncode(transportDetails[1])
+                                    dicQuery["host"] = transportDetails[1]
                                 }
                                 if (!TextUtils.isEmpty(transportDetails[2])) {
-                                    dicQuery["path"] = Utils.urlEncode(transportDetails[2])
+                                    dicQuery["path"] = transportDetails[2]
                                 }
                             }
                             "quic" -> {
                                 dicQuery["headerType"] = transportDetails[0].ifEmpty { "none" }
-                                dicQuery["quicSecurity"] = Utils.urlEncode(transportDetails[1])
-                                dicQuery["key"] = Utils.urlEncode(transportDetails[2])
+                                dicQuery["quicSecurity"] = transportDetails[1]
+                                dicQuery["key"] = transportDetails[2]
                             }
                             "grpc" -> {
                                 dicQuery["mode"] = transportDetails[0]
+                                if (!TextUtils.isEmpty(transportDetails[1])) {
+                                    dicQuery["authority"] = transportDetails[1]
+                                }
                                 dicQuery["serviceName"] = transportDetails[2]
                             }
                         }
                     }
+                    // Encode each value exactly once at join time.
                     val query = "?" + dicQuery.toList().joinToString(
                             separator = "&",
-                            transform = { it.first + "=" + it.second })
+                            transform = { it.first + "=" + Utils.percentEncode(it.second) })
 
                     val url = String.format("%s@%s:%s",
                             outbound.getPassword(),

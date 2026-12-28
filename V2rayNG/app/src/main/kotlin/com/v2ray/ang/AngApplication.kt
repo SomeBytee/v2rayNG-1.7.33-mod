@@ -3,6 +3,7 @@ package com.v2ray.ang
 import androidx.multidex.MultiDexApplication
 import androidx.preference.PreferenceManager
 import com.tencent.mmkv.MMKV
+import com.v2ray.ang.util.MmkvManager
 
 class AngApplication : MultiDexApplication() {
     companion object {
@@ -24,5 +25,32 @@ class AngApplication : MultiDexApplication() {
 
         //Logger.init().logLevel(if (BuildConfig.DEBUG) LogLevel.FULL else LogLevel.NONE)
         MMKV.initialize(this)
+        migrateMod2Defaults(defaultSharedPreferences)
+    }
+
+    /**
+     * Mod2 one-time migrations: allowInsecure ON by default and mux ON
+     * by default, including existing Mod1 installs. Runs once (flag in
+     * MMKV); turning either off in Settings afterwards sticks. Both
+     * stores are written: settings UI reads SharedPreferences, the
+     * daemon/config-gen reads MMKV.
+     */
+    private fun migrateMod2Defaults(prefs: android.content.SharedPreferences) {
+        try {
+            val editor = prefs.edit()
+            if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_ALLOW_INSECURE_MIGRATED, false)) {
+                MmkvManager.encodeSettings(AppConfig.PREF_ALLOW_INSECURE, true)
+                editor.putBoolean(AppConfig.PREF_ALLOW_INSECURE, true)
+                MmkvManager.encodeSettings(AppConfig.PREF_ALLOW_INSECURE_MIGRATED, true)
+            }
+            if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_MUX_MIGRATED, false)) {
+                MmkvManager.encodeSettings(AppConfig.PREF_MUX_ENABLED, true)
+                editor.putBoolean(AppConfig.PREF_MUX_ENABLED, true)
+                MmkvManager.encodeSettings(AppConfig.PREF_MUX_MIGRATED, true)
+            }
+            editor.apply()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 }

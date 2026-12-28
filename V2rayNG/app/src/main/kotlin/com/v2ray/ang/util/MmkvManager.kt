@@ -20,6 +20,20 @@ object MmkvManager {
     private val serverStorage by lazy { MMKV.mmkvWithID(ID_SERVER_CONFIG, MMKV.MULTI_PROCESS_MODE) }
     private val serverAffStorage by lazy { MMKV.mmkvWithID(ID_SERVER_AFF, MMKV.MULTI_PROCESS_MODE) }
     private val subStorage by lazy { MMKV.mmkvWithID(ID_SUB, MMKV.MULTI_PROCESS_MODE) }
+    private val settingsStorage by lazy { MMKV.mmkvWithID(ID_SETTING, MMKV.MULTI_PROCESS_MODE) }
+
+    fun decodeSettingsString(key: String): String? = settingsStorage?.decodeString(key)
+
+    fun decodeSettingsBool(key: String, default: Boolean): Boolean =
+        settingsStorage?.decodeBool(key, default) ?: default
+
+    fun encodeSettings(key: String, value: Boolean) {
+        settingsStorage?.encode(key, value)
+    }
+
+    fun encodeSettings(key: String, value: String) {
+        settingsStorage?.encode(key, value)
+    }
 
     fun decodeServerList(): MutableList<String> {
         val json = mainStorage?.decodeString(KEY_ANG_CONFIGS)

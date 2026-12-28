@@ -39,8 +39,19 @@ object AppConfig {
     const val PREF_PER_APP_PROXY_SET = "pref_per_app_proxy_set"
     const val PREF_BYPASS_APPS = "pref_bypass_apps"
     const val PREF_CONFIRM_REMOVE = "pref_confirm_remove"
+    // Mod2: mux (on by default), delay-test URL, one-time migrations
+    const val PREF_MUX_ENABLED = "pref_mux_enabled"
+    const val PREF_MUX_CONCURRENCY = "pref_mux_concurrency"
+    const val PREF_MUX_XUDP_CONCURRENCY = "pref_mux_xudp_concurrency"
+    const val PREF_MUX_XUDP_QUIC = "pref_mux_xudp_quic"
+    const val PREF_DELAY_TEST_URL = "pref_delay_test_url"
+    const val PREF_ALLOW_INSECURE_MIGRATED = "pref_allow_insecure_mod1733_migrated"
+    const val PREF_MUX_MIGRATED = "pref_mux_mod1733_migrated"
 
-    const val DelayTestUrl = "https://www.gstatic.com/generate_204"
+    const val LOOPBACK = "127.0.0.1"
+    // Mod2: plain HTTP (was https gstatic in Mod1, +2 tunnel RTTs per tap).
+    // Fallback/group real-delay target; connected tap uses RapidPing racers.
+    const val DelayTestUrl = "http://cp.cloudflare.com/"
 
     const val HTTP_PROTOCOL: String = "http://"
     const val HTTPS_PROTOCOL: String = "https://"

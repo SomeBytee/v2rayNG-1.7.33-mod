@@ -12,7 +12,11 @@ data class ServerConfig(
         val addedTime: Long = System.currentTimeMillis(),
         var remarks: String = "",
         val outboundBean: V2rayConfig.OutboundBean? = null,
-        var fullConfig: V2rayConfig? = null
+        var fullConfig: V2rayConfig? = null,
+        // Mod2 per-profile extras (nullable: old stored JSON has no key,
+        // gson constructor-bypass gives null = follow global / no extra)
+        var muxState: Int? = null,
+        var xhttpExtra: String? = null
 ) {
     companion object {
         fun create(configType: EConfigType): ServerConfig {

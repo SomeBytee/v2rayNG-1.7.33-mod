@@ -325,6 +325,91 @@ object Utils {
         }
     }
 
+    /**
+     * Percent-decode only (Mod2): preserves '+' and '=' in values,
+     * unlike URLDecoder which turns '+' into a space and corrupts
+     * base64 Reality public keys / spiderX in imported links.
+     */
+    fun percentDecode(value: String): String {
+        if (!value.contains('%')) return value
+        val bytes = java.io.ByteArrayOutputStream()
+        var i = 0
+        while (i < value.length) {
+            val c = value[i]
+            if (c == '%' && i + 2 < value.length) {
+                val hex = value.substring(i + 1, i + 3).toIntOrNull(16)
+                if (hex != null) {
+                    bytes.write(hex)
+                    i += 3
+                    continue
+                }
+            }
+            bytes.write(c.toString().toByteArray(Charsets.UTF_8))
+            i++
+        }
+        return bytes.toString("UTF-8")
+    }
+
+    /** Percent-encode a query value once (space as %20, never '+'). */
+    fun percentEncode(value: String): String {
+        val sb = StringBuilder()
+        for (b in value.toByteArray(Charsets.UTF_8)) {
+            val c = b.toInt() and 0xff
+            val ch = c.toChar()
+            if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' ||
+                ch == '-' || ch == '_' || ch == '.' || ch == '~'
+            ) {
+                sb.append(ch)
+            } else {
+                sb.append('%').append(String.format("%02X", c))
+            }
+        }
+        return sb.toString()
+    }
+
+    fun findFreePort(): Int {
+        return try {
+            java.net.ServerSocket(0).use { it.localPort }
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    /** Reality public key must decode (base64url) to exactly 32 bytes. */
+    fun isValidRealityPublicKey(pbk: String?): Boolean {
+        if (pbk.isNullOrBlank()) return false
+        val s = pbk.trim().trimEnd('=')
+        if (s.length !in 42..44) return false
+        var bits = 0
+        var acc = 0
+        var out = 0
+        for (ch in s) {
+            val v = when (ch) {
+                in 'A'..'Z' -> ch - 'A'
+                in 'a'..'z' -> ch - 'a' + 26
+                in '0'..'9' -> ch - '0' + 52
+                '-', '+' -> 62
+                '_', '/' -> 63
+                else -> return false
+            }
+            acc = (acc shl 6) or v
+            bits += 6
+            if (bits >= 8) {
+                bits -= 8
+                out++
+            }
+        }
+        return out == 32
+    }
+
+    /** Reality shortId: empty, or even-length hex up to 16 chars. */
+    fun isValidRealityShortId(sid: String?): Boolean {
+        if (sid.isNullOrBlank()) return true
+        val s = sid.trim()
+        return s.length <= 16 && s.length % 2 == 0 &&
+            s.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    }
+
     fun urlEncode(url: String): String {
         return try {
             URLEncoder.encode(url, "UTF-8")

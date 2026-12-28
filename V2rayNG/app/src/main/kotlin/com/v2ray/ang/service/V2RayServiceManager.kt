@@ -20,6 +20,7 @@ import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.ui.MainActivity
 import com.v2ray.ang.util.MessageUtil
+import com.v2ray.ang.util.RapidPing
 import com.v2ray.ang.util.MmkvManager
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.util.V2rayConfigUtil
@@ -53,6 +54,14 @@ object V2RayServiceManager {
             Libv2ray.initV2Env(Utils.userAssetPath(value?.get()?.getService()), Utils.getDeviceIdForXUDPBaseKey())
         }
     var currentConfig: ServerConfig? = null
+
+    // Mod2 RapidPing state
+    @Volatile private var runningPingPort: Int = 0
+    @Volatile private var pingGeneration: Int = 0
+    private val pingLock = Any()
+    private var pingInFlight: Boolean = false
+    private var pingPending: Boolean = false
+    private var pingStartedAt: Long = 0L
 
     private var lastQueryTime = 0L
     private var mBuilder: NotificationCompat.Builder? = null
@@ -149,9 +158,15 @@ object V2RayServiceManager {
             }
 
             if (v2rayPoint.isRunning) {
+                pingGeneration++
+                runningPingPort = result.pingPort
+                RapidPing.configure(runningPingPort)
+                RapidPing.prewarm()
                 MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
                 showNotification()
             } else {
+                runningPingPort = 0
+                RapidPing.closeAll()
                 MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, "")
                 cancelNotification()
             }
@@ -159,6 +174,11 @@ object V2RayServiceManager {
     }
 
     fun stopV2rayPoint() {
+        // Disconnect wins: kill the warm ping pool first, always.
+        pingGeneration++
+        synchronized(pingLock) { pingPending = false }
+        runningPingPort = 0
+        RapidPing.closeAll()
         val service = serviceControl?.get()?.getService() ?: return
 
         if (v2rayPoint.isRunning) {
@@ -223,26 +243,75 @@ object V2RayServiceManager {
         }
     }
 
+    /**
+     * Mod2 connected ping: RapidPing warm pool first (plain HTTP,
+     * fresh request per tap); core measureDelay with the plain-HTTP
+     * DelayTestUrl only as fallback when there is no ping inbound
+     * (custom config). A tap during an in-flight ping queues ONE
+     * immediate warm rerun; a ping wedged over the 6 s lease may be
+     * superseded so a tap never dead-ends.
+     */
     private fun measureV2rayDelay() {
+        val now = System.currentTimeMillis()
+        synchronized(pingLock) {
+            if (pingInFlight && now - pingStartedAt < 6000L) {
+                pingPending = true
+                Log.d(ANG_PACKAGE, "mod1733: ping tap queued rerun (warm)")
+                return
+            }
+            pingInFlight = true
+            pingStartedAt = now
+        }
+        val generation = pingGeneration
         GlobalScope.launch(Dispatchers.IO) {
-            val service = serviceControl?.get()?.getService() ?: return@launch
-            var time = -1L
-            var errstr = ""
-            if (v2rayPoint.isRunning) {
-                try {
-                    time = v2rayPoint.measureDelay(AppConfig.DelayTestUrl)
-                } catch (e: Exception) {
-                    Log.d(ANG_PACKAGE, "measureV2rayDelay: $e")
-                    errstr = e.message?.substringAfter("\":") ?: "empty message"
+            try {
+                while (true) {
+                    val service = serviceControl?.get()?.getService() ?: break
+                    var time = -1L
+                    var errstr = ""
+                    if (v2rayPoint.isRunning) {
+                        if (runningPingPort > 0) {
+                            val wall0 = System.currentTimeMillis()
+                            val r = RapidPing.measure()
+                            Log.d(ANG_PACKAGE, "mod1733: ping ms=${r.ms} warm=${r.warm} ep=${r.endpoint} " +
+                                    "connectMs=${r.connectMs} wall=${System.currentTimeMillis() - wall0}ms err=${r.error}")
+                            time = r.ms
+                            errstr = r.error
+                        } else {
+                            try {
+                                val custom = MmkvManager.decodeSettingsString(AppConfig.PREF_DELAY_TEST_URL)
+                                val url = if (!custom.isNullOrBlank()) custom else AppConfig.DelayTestUrl
+                                time = v2rayPoint.measureDelay(url)
+                                Log.d(ANG_PACKAGE, "mod1733: ping fallback core ms=$time url=$url")
+                            } catch (e: Exception) {
+                                Log.d(ANG_PACKAGE, "measureV2rayDelay: $e")
+                                errstr = e.message?.substringAfter("\":") ?: "empty message"
+                            }
+                        }
+                    } else {
+                        errstr = "not connected"
+                    }
+                    if (generation == pingGeneration) {
+                        val result = if (time == -1L) {
+                            service.getString(R.string.connection_test_error, errstr)
+                        } else {
+                            service.getString(R.string.connection_test_available, time)
+                        }
+                        MessageUtil.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_SUCCESS, result)
+                    }
+                    synchronized(pingLock) {
+                        if (pingPending && generation == pingGeneration) {
+                            pingPending = false
+                            pingStartedAt = System.currentTimeMillis()
+                        } else {
+                            pingPending = false
+                            break
+                        }
+                    }
                 }
+            } finally {
+                synchronized(pingLock) { pingInFlight = false }
             }
-            val result = if (time == -1L) {
-                service.getString(R.string.connection_test_error, errstr)
-            } else {
-                service.getString(R.string.connection_test_available, time)
-            }
-
-            MessageUtil.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_SUCCESS, result)
         }
     }
 

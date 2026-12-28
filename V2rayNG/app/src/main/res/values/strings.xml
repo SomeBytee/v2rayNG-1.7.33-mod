@@ -100,7 +100,7 @@
     <string name="summary_pref_per_app_proxy">General: Checked App is proxy, unchecked direct connection; \nbypass mode: checked app directly connected, unchecked proxy. \nThe option to automatically select the proxy application in the menu</string>
 
     <string name="title_pref_mux_enabled">Enable Mux</string>
-    <string name="summary_pref_mux_enabled">Enable maybe speed up network and switch network maybe flash</string>
+    <string name="summary_pref_mux_enabled">On by default for VMess/VLESS (32/16, UDP443 reject). Auto-off for Reality, Vision flow and XHTTP.</string>
 
     <string name="title_pref_speed_enabled">Enable speed display</string>
     <string name="summary_pref_speed_enabled">Display current speed in the notification.\nNotification icon would change based on
@@ -228,4 +228,20 @@
         <item>Proxy only</item>
     </string-array>
 
+    <string name="server_lab_public_key" translatable="false">PublicKey</string>
+    <string name="server_lab_short_id" translatable="false">ShortId</string>
+    <string name="server_lab_spider_x" translatable="false">SpiderX</string>
+    <string name="server_lab_xhttp_extra" translatable="false">XHTTP extra (JSON)</string>
+    <string name="server_lab_mux" translatable="false">Mux</string>
+    <string name="server_lab_mode_type_xhttp" translatable="false">XHTTP mode</string>
+    <string name="title_pref_mux_concurrency">Mux concurrency</string>
+    <string name="title_pref_mux_xudp_concurrency">Mux XUDP concurrency</string>
+    <string name="title_pref_mux_xudp_quic">Mux XUDP UDP443</string>
+    <string name="title_pref_delay_test_url">Delay test URL</string>
+    <string name="summary_pref_delay_test_url">Empty uses warm plain-HTTP ping (cp.cloudflare.com + gstatic). A custom URL is used as the single test endpoint.</string>
+    <string name="toast_reality_missing_sni">Reality: SNI is required</string>
+    <string name="toast_reality_missing_pbk">Reality: PublicKey (pbk) is required</string>
+    <string name="toast_reality_invalid_pbk">Reality: PublicKey must be 32-byte base64url</string>
+    <string name="toast_reality_invalid_sid">Reality: ShortId must be even-length hex, max 16 chars</string>
+    <string name="toast_xhttp_extra_invalid">XHTTP extra must be a JSON object</string>
 </resources>

@@ -139,7 +139,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    @Volatile var pingInFlight: Boolean = false
+        private set
+    private var pingWatchdog: Job? = null
+
     fun testCurrentServerRealPing() {
+        pingInFlight = true
+        pingWatchdog?.cancel()
+        // 7 s watchdog: a tap must never wedge on "Testing...".
+        pingWatchdog = viewModelScope.launch {
+            delay(7000)
+            if (pingInFlight) {
+                pingInFlight = false
+                updateTestResultAction.value =
+                    getApplication<AngApplication>().getString(R.string.connection_test_error, "timeout")
+            }
+        }
         MessageUtil.sendMsg2Service(getApplication(), AppConfig.MSG_MEASURE_DELAY, "")
     }
 
@@ -219,9 +234,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isRunning.value = false
                 }
                 AppConfig.MSG_STATE_STOP_SUCCESS -> {
+                    pingInFlight = false
+                    pingWatchdog?.cancel()
                     isRunning.value = false
                 }
                 AppConfig.MSG_MEASURE_DELAY_SUCCESS -> {
+                    pingInFlight = false
+                    pingWatchdog?.cancel()
                     updateTestResultAction.value = intent.getStringExtra("content")
                 }
                 AppConfig.MSG_MEASURE_CONFIG_SUCCESS -> {

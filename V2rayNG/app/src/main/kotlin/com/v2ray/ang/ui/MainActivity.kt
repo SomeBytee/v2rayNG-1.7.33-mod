@@ -122,7 +122,9 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
             adapter.isRunning = isRunning
             if (isRunning) {
                 binding.fab.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.colorSelected))
-                setTestState(getString(R.string.connection_connected))
+                if (!mainViewModel.pingInFlight) {
+                    setTestState(getString(R.string.connection_connected))
+                }
                 binding.layoutTest.isFocusable = true
             } else {
                 binding.fab.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.colorUnselected))

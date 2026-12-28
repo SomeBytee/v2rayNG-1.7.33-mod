@@ -18,7 +18,7 @@ object V2rayConfigUtil {
     private val serverRawStorage by lazy { MMKV.mmkvWithID(MmkvManager.ID_SERVER_RAW, MMKV.MULTI_PROCESS_MODE) }
     private val settingsStorage by lazy { MMKV.mmkvWithID(MmkvManager.ID_SETTING, MMKV.MULTI_PROCESS_MODE) }
 
-    data class Result(var status: Boolean, var content: String, var pingPort: Int = 0)
+    data class Result(var status: Boolean, var content: String, var pingPort: Int = 0, var sidecarPort: Int = 0)
 
     /**
      * 生成v2ray的客户端配置文件
@@ -33,12 +33,25 @@ object V2rayConfigUtil {
                 } else {
                     raw
                 }
-                Log.d(ANG_PACKAGE, customConfig)
                 return Result(true, customConfig)
+            }
+            if (config.isPluginProfile()) {
+                val sidecarPort = Utils.findFreePort()
+                if (sidecarPort <= 0) return Result(false, "")
+                val socksOutbound = V2rayConfig.OutboundBean(
+                        protocol = "socks",
+                        settings = V2rayConfig.OutboundBean.OutSettingsBean(
+                                servers = listOf(V2rayConfig.OutboundBean.OutSettingsBean.ServersBean(
+                                        address = AppConfig.LOOPBACK, method = "", password = "",
+                                        port = sidecarPort))),
+                        streamSettings = null, mux = null)
+                val result = getV2rayNonCustomConfig(context, socksOutbound, config)
+                result.sidecarPort = sidecarPort
+                Log.d(ANG_PACKAGE, "mod1733: plugin outbound socks 127.0.0.1:$sidecarPort type=${config.configType}")
+                return result
             }
             val outbound = config.getProxyOutbound() ?: return Result(false, "")
             val result = getV2rayNonCustomConfig(context, outbound, config)
-            Log.d(ANG_PACKAGE, result.content)
             return result
         } catch (e: Exception) {
             e.printStackTrace()
@@ -65,8 +78,10 @@ object V2rayConfigUtil {
 
         inbounds(v2rayConfig)
 
-        httpRequestObject(outbound)
-        applyMod2Outbound(outbound, config)
+        if (config?.isPluginProfile() != true) {
+            httpRequestObject(outbound)
+            applyMod2Outbound(outbound, config)
+        }
 
         v2rayConfig.outbounds[0] = outbound
 
@@ -384,7 +399,8 @@ object V2rayConfigUtil {
             // DNS dns对象
             v2rayConfig.dns = V2rayConfig.DnsBean(
                     servers = servers,
-                    hosts = hosts)
+                    hosts = hosts,
+                    queryStrategy = if (settingsStorage?.decodeBool(AppConfig.PREF_PREFER_IPV6) == true) "UseIP" else "UseIPv4")
 
             // DNS routing
             if (Utils.isPureIpAddress(remoteDns.first())) {
@@ -501,10 +517,12 @@ object V2rayConfigUtil {
             if (r != null && r.fingerprint.isNullOrBlank()) {
                 r.fingerprint = "chrome"
             }
-            Log.d(ANG_PACKAGE, "mod1733: reality sni=${if (r?.serverName.isNullOrBlank()) "absent" else "present"} " +
+            Log.d(ANG_PACKAGE, "mod1733: reality core=${try { libv2ray.Libv2ray.checkVersionX() } catch (e: Exception) { "unknown" }} sni=${if (r?.serverName.isNullOrBlank()) "absent" else "present"} " +
                     "fp=${r?.fingerprint ?: "absent"} pbk=${if (r?.publicKey.isNullOrBlank()) "absent" else "present(len=${r?.publicKey?.length})"} " +
                     "sid=${if (r?.shortId.isNullOrBlank()) "absent" else "present(len=${r?.shortId?.length})"} " +
-                    "spx=${if (r?.spiderX.isNullOrBlank()) "absent" else "present"}")
+                    "spx=${if (r?.spiderX.isNullOrBlank()) "absent" else "present"}" +
+                    (if ((r?.shortId?.length ?: 0) in 1..14) " sid-shorter-than-16-check-server" else "") +
+                    (if (r?.fingerprint in listOf("ios", "edge", "qq", "android", "360")) " fp-no-mlkem-current-servers-reject-use-chrome" else ""))
         }
 
         applyMux(outbound, config, network, security)

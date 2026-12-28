@@ -21,6 +21,10 @@ import com.v2ray.ang.util.MmkvManager.KEY_SELECTED_SERVER
 import java.net.URI
 import java.util.*
 import com.v2ray.ang.extension.idnHost
+import com.v2ray.ang.fmt.AmneziawgFmt
+import com.v2ray.ang.fmt.Hysteria1Fmt
+import com.v2ray.ang.fmt.Hysteria2Fmt
+import com.v2ray.ang.fmt.WireguardFmt
 
 object AngConfigManager {
     private val mainStorage by lazy { MMKV.mmkvWithID(MmkvManager.ID_MAIN, MMKV.MULTI_PROCESS_MODE) }
@@ -222,11 +226,11 @@ object AngConfigManager {
                                 authority = vmessQRCode.host,
                                 xhttpMode = if (net == "xhttp") vmessQRCode.type else null)
                         val qrSni = if (TextUtils.isEmpty(vmessQRCode.sni)) sni else vmessQRCode.sni
-                        if (vmessQRCode.tls == REALITY) {
+                        if (vmessQRCode.tls.lowercase() == REALITY) {
                             val err = validateReality(qrSni, vmessQRCode.pbk, vmessQRCode.sid)
                             if (err != 0) return err
                         }
-                        streamSetting.populateTlsSettings(vmessQRCode.tls, allowInsecure,
+                        streamSetting.populateTlsSettings(vmessQRCode.tls.lowercase(), allowInsecure,
                                 qrSni, vmessQRCode.fp, vmessQRCode.alpn,
                                 vmessQRCode.pbk, vmessQRCode.sid, vmessQRCode.spx)
                     }
@@ -329,6 +333,25 @@ object AngConfigManager {
                 }
                 val err = applyQueryToStreamSettings(config, queryParam, "")
                 if (err != 0) return err
+            } else {
+                // Mod3/Mod4 plugin types, one shared parser for QR /
+                // clipboard / subscription. Scheme match is
+                // case-insensitive (Slipstreamplus uses DNSTT:// etc).
+                val lower = str.trim().lowercase()
+                val trimmed = str.trim()
+                config = when {
+                    lower.startsWith("vpn://") -> AmneziawgFmt.parseVpnLink(trimmed)
+                    lower.startsWith("awg://") || lower.startsWith("amneziawg://") ||
+                        lower.startsWith("wg://") -> AmneziawgFmt.parseLink(trimmed)
+                    lower.startsWith("wireguard://") ->
+                        AmneziawgFmt.parseLink(trimmed) ?: WireguardFmt.parse(trimmed)
+                    lower.startsWith("hysteria2://") || lower.startsWith("hy2://") ->
+                        Hysteria2Fmt.parse(trimmed)
+                    lower.startsWith("hysteria://") || lower.startsWith("hy1://") ->
+                        Hysteria1Fmt.parse(trimmed)
+                    else -> null
+                }
+                config?.syncPluginOutbound()
             }
             if (config == null){
                 return R.string.toast_incorrect_protocol
@@ -623,7 +646,13 @@ object AngConfigManager {
                     val json = Gson().toJson(vmessQRCode)
                     Utils.encode(json)
                 }
-                EConfigType.CUSTOM, EConfigType.WIREGUARD -> ""
+                EConfigType.CUSTOM -> ""
+                EConfigType.WIREGUARD -> WireguardFmt.toUri(config)
+                EConfigType.HYSTERIA2 -> Hysteria2Fmt.toUri(config)
+                EConfigType.HYSTERIA1 -> Hysteria1Fmt.toUri(config)
+                EConfigType.SSH -> "" // Mod4
+                EConfigType.AMNEZIAWG -> AmneziawgFmt.toUri(config)
+                EConfigType.DNSTT, EConfigType.SLIPSTREAM -> "" // Mod4
                 EConfigType.SHADOWSOCKS -> {
                     val remark = "#" + Utils.urlEncode(config.remarks)
                     val pw = Utils.encode("${outbound.getSecurityEncryption()}:${outbound.getPassword()}")
@@ -910,8 +939,23 @@ object AngConfigManager {
 //            }
 
             var count = 0
-            servers.lines()
+            // Raw WireGuard/AmneziaWG .conf blocks mixed into a
+            // subscription/clipboard body are extracted first.
+            val (confProfiles, rest) = extractConfProfiles(servers)
+            confProfiles.forEach { conf ->
+                conf.subscriptionId = subid
+                conf.syncPluginOutbound()
+                val guid = MmkvManager.encodeServerConfig("", conf)
+                if (removedSelectedServer != null &&
+                        conf.server == removedSelectedServer.server &&
+                        conf.serverPort == removedSelectedServer.serverPort) {
+                    mainStorage?.encode(KEY_SELECTED_SERVER, guid)
+                }
+                count++
+            }
+            rest.lines()
                     .forEach {
+                        if (it.isBlank()) return@forEach
                         val resId = importConfig(it, subid, removedSelectedServer)
                         if (resId == 0) {
                             count++
@@ -922,5 +966,51 @@ object AngConfigManager {
             e.printStackTrace()
         }
         return 0
+    }
+
+    private fun isLinkLine(line: String): Boolean {
+        val l = line.trim().lowercase()
+        return listOf("vmess://", "vless://", "ss://", "socks://", "socks5://",
+            "trojan://", "http://", "https://", "ssh://", "vpn://", "awg://",
+            "amneziawg://", "wg://", "wireguard://", "dnst://", "dnstt://",
+            "slipstream://", "hysteria2://", "hy2://", "hysteria://", "hy1://")
+            .any { l.startsWith(it) }
+    }
+
+    /** Split raw .conf blocks out of a batch body; returns profiles + rest. */
+    private fun extractConfProfiles(body: String): Pair<List<ServerConfig>, String> {
+        if (!body.contains("[Interface]") && !body.contains("[interface]")) {
+            return emptyList<ServerConfig>() to body
+        }
+        val profiles = mutableListOf<ServerConfig>()
+        val rest = StringBuilder()
+        var conf: StringBuilder? = null
+        fun flush() {
+            conf?.let { text ->
+                AmneziawgFmt.parseConf(text.toString())?.let { profiles.add(it) }
+            }
+            conf = null
+        }
+        body.lines().forEach { line ->
+            val t = line.trim()
+            when {
+                t.equals("[Interface]", ignoreCase = true) ||
+                    t.equals("[Device]", ignoreCase = true) -> {
+                    flush()
+                    conf = StringBuilder().appendLine(line)
+                }
+                conf != null && (t.startsWith("[") || t.isEmpty() ||
+                    t.startsWith("#") || t.startsWith(";") ||
+                    (t.contains("=") && !isLinkLine(t))) -> {
+                    conf!!.appendLine(line)
+                }
+                else -> {
+                    flush()
+                    rest.appendLine(line)
+                }
+            }
+        }
+        flush()
+        return profiles to rest.toString()
     }
 }

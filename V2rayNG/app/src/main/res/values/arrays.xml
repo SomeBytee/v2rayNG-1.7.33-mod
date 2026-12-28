@@ -206,4 +206,13 @@
         <item>ru</item>
         <item>fa</item>
     </string-array>
+    <string-array name="resolver_modes" translatable="false">
+        <item>udp</item><item>doh</item><item>dot</item>
+    </string-array>
+    <string-array name="inner_types" translatable="false">
+        <item>socks</item><item>ssh</item><item>shadowsocks</item>
+    </string-array>
+    <string-array name="congestion_controls" translatable="false">
+        <item>bbr</item><item>dcubic</item>
+    </string-array>
 </resources>

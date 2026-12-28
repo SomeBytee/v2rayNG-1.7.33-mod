@@ -114,6 +114,13 @@ class ServerActivity : BaseActivity() {
             EConfigType.SOCKS -> setContentView(R.layout.activity_server_socks)
             EConfigType.VLESS -> setContentView(R.layout.activity_server_vless)
             EConfigType.TROJAN -> setContentView(R.layout.activity_server_trojan)
+            EConfigType.WIREGUARD -> setContentView(R.layout.activity_server_wireguard)
+            EConfigType.AMNEZIAWG -> setContentView(R.layout.activity_server_amneziawg)
+            EConfigType.HYSTERIA2 -> setContentView(R.layout.activity_server_hysteria2)
+            EConfigType.HYSTERIA1 -> setContentView(R.layout.activity_server_hysteria1)
+            EConfigType.SSH -> setContentView(R.layout.activity_server_ssh)
+            EConfigType.DNSTT -> setContentView(R.layout.activity_server_dnstt)
+            EConfigType.SLIPSTREAM -> setContentView(R.layout.activity_server_slipstream)
         }
         sp_network?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -174,7 +181,153 @@ class ServerActivity : BaseActivity() {
     /**
      * bingding seleced server config
      */
+    private fun et(id: Int): EditText? = findViewById(id)
+    private fun setEt(id: Int, value: String?) { et(id)?.text = Utils.getEditable(value.orEmpty()) }
+    private fun getEt(id: Int): String = et(id)?.text?.toString()?.trim().orEmpty()
+    private fun setSpinner(id: Int, values: Array<out String>, value: String?) {
+        val idx = Utils.arrayFind(values, value.orEmpty())
+        if (idx >= 0) findViewById<Spinner>(id)?.setSelection(idx)
+    }
+    private fun getSpinner(id: Int, values: Array<out String>): String =
+        values.getOrElse(findViewById<Spinner>(id)?.selectedItemPosition ?: 0) { "" }
+
+    private fun bindingPlugin(config: ServerConfig): Boolean {
+        et_remarks.text = Utils.getEditable(config.remarks)
+        et_address.text = Utils.getEditable(config.server.orEmpty())
+        et_port.text = Utils.getEditable(config.serverPort ?: DEFAULT_PORT.toString())
+        when (config.configType) {
+            EConfigType.WIREGUARD, EConfigType.AMNEZIAWG -> {
+                et_id.text = Utils.getEditable(config.secretKey.orEmpty())
+                setEt(R.id.et_public_key, config.publicKey)
+                setEt(R.id.et_preshared_key, config.preSharedKey)
+                setEt(R.id.et_local_address, config.localAddress)
+                setEt(R.id.et_dns, config.dns)
+                setEt(R.id.et_mtu, config.mtu?.toString())
+                setEt(R.id.et_allowed_ips, config.allowedIps)
+                setEt(R.id.et_keepalive, config.persistentKeepalive?.toString())
+                setEt(R.id.et_reserved, config.reserved)
+                setEt(R.id.et_awg_jc, config.awgJc?.toString()); setEt(R.id.et_awg_jmin, config.awgJmin?.toString())
+                setEt(R.id.et_awg_jmax, config.awgJmax?.toString()); setEt(R.id.et_awg_s1, config.awgS1?.toString())
+                setEt(R.id.et_awg_s2, config.awgS2?.toString()); setEt(R.id.et_awg_s3, config.awgS3?.toString())
+                setEt(R.id.et_awg_s4, config.awgS4?.toString()); setEt(R.id.et_awg_h1, config.awgH1)
+                setEt(R.id.et_awg_h2, config.awgH2); setEt(R.id.et_awg_h3, config.awgH3); setEt(R.id.et_awg_h4, config.awgH4)
+                setEt(R.id.et_awg_i1, config.awgI1); setEt(R.id.et_awg_i2, config.awgI2)
+                setEt(R.id.et_awg_i3, config.awgI3); setEt(R.id.et_awg_i4, config.awgI4); setEt(R.id.et_awg_i5, config.awgI5)
+            }
+            EConfigType.HYSTERIA2, EConfigType.HYSTERIA1 -> {
+                et_id.text = Utils.getEditable(config.password.orEmpty())
+                setEt(R.id.et_sni, config.sni)
+                sp_allow_insecure?.setSelection(if (config.insecure == false) 2 else 1)
+                setEt(R.id.et_alpn, config.alpn)
+                setEt(R.id.et_obfs_password, config.obfsPassword)
+                setEt(R.id.et_port_hopping, config.portHopping)
+                setEt(R.id.et_port_hopping_interval, config.portHoppingInterval)
+                setEt(R.id.et_pin_sha256, config.pinSHA256)
+                setEt(R.id.et_bandwidth_down, config.bandwidthDown)
+                setEt(R.id.et_bandwidth_up, config.bandwidthUp)
+                setEt(R.id.et_hy1_protocol, config.hy1Protocol ?: "udp")
+            }
+            EConfigType.SSH -> {
+                setEt(R.id.et_username, config.username)
+                et_id.text = Utils.getEditable(config.password.orEmpty())
+                setEt(R.id.et_ssh_private_key, config.sshPrivateKey)
+                setEt(R.id.et_ssh_passphrase, config.sshPassphrase)
+                setEt(R.id.et_ssh_host_key, config.hostKeyFingerprint)
+            }
+            EConfigType.DNSTT, EConfigType.SLIPSTREAM -> {
+                et_id.text = Utils.getEditable(config.publicKey.orEmpty())
+                setSpinner(R.id.sp_resolver_mode, resources.getStringArray(R.array.resolver_modes), config.resolverMode ?: "udp")
+                setSpinner(R.id.sp_congestion, resources.getStringArray(R.array.congestion_controls), config.congestionControl ?: "bbr")
+                setEt(R.id.et_keepalive_ms, config.keepAliveInterval?.toString())
+                setEt(R.id.et_cert, config.cert)
+                setEt(R.id.et_resolver, config.resolver ?: "1.1.1.1:53")
+                setSpinner(R.id.sp_inner_type, resources.getStringArray(R.array.inner_types), config.innerType ?: "socks")
+                setEt(R.id.et_inner_user, config.username)
+                setEt(R.id.et_inner_password, config.password)
+                setEt(R.id.et_inner_method, config.method)
+                setEt(R.id.et_ssh_private_key, config.sshPrivateKey)
+                setEt(R.id.et_ssh_passphrase, config.sshPassphrase)
+                setEt(R.id.et_ssh_host_key, config.hostKeyFingerprint)
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun savePlugin(config: ServerConfig, port: Int): Boolean {
+        config.server = et_address.text.toString().trim()
+        config.serverPort = port.toString()
+        when (config.configType) {
+            EConfigType.WIREGUARD, EConfigType.AMNEZIAWG -> {
+                config.secretKey = et_id.text.toString().trim()
+                config.password = config.secretKey
+                config.publicKey = getEt(R.id.et_public_key).ifEmpty { null }
+                config.preSharedKey = getEt(R.id.et_preshared_key).ifEmpty { null }
+                config.localAddress = getEt(R.id.et_local_address).ifEmpty { null }
+                config.dns = getEt(R.id.et_dns).ifEmpty { null }
+                config.mtu = getEt(R.id.et_mtu).toIntOrNull()
+                config.allowedIps = getEt(R.id.et_allowed_ips).ifEmpty { null }
+                config.persistentKeepalive = getEt(R.id.et_keepalive).toIntOrNull()
+                config.reserved = getEt(R.id.et_reserved).ifEmpty { null }
+                config.awgJc = getEt(R.id.et_awg_jc).toIntOrNull(); config.awgJmin = getEt(R.id.et_awg_jmin).toIntOrNull()
+                config.awgJmax = getEt(R.id.et_awg_jmax).toIntOrNull(); config.awgS1 = getEt(R.id.et_awg_s1).toIntOrNull()
+                config.awgS2 = getEt(R.id.et_awg_s2).toIntOrNull(); config.awgS3 = getEt(R.id.et_awg_s3).toIntOrNull()
+                config.awgS4 = getEt(R.id.et_awg_s4).toIntOrNull(); config.awgH1 = getEt(R.id.et_awg_h1).ifEmpty { null }
+                config.awgH2 = getEt(R.id.et_awg_h2).ifEmpty { null }; config.awgH3 = getEt(R.id.et_awg_h3).ifEmpty { null }
+                config.awgH4 = getEt(R.id.et_awg_h4).ifEmpty { null }; config.awgI1 = getEt(R.id.et_awg_i1).ifEmpty { null }
+                config.awgI2 = getEt(R.id.et_awg_i2).ifEmpty { null }; config.awgI3 = getEt(R.id.et_awg_i3).ifEmpty { null }
+                config.awgI4 = getEt(R.id.et_awg_i4).ifEmpty { null }; config.awgI5 = getEt(R.id.et_awg_i5).ifEmpty { null }
+            }
+            EConfigType.HYSTERIA2, EConfigType.HYSTERIA1 -> {
+                config.password = et_id.text.toString().trim()
+                config.sni = getEt(R.id.et_sni).ifEmpty { null }
+                val sel = sp_allow_insecure?.selectedItemPosition ?: 1
+                config.insecure = if (allowinsecures[sel].isBlank()) {
+                    settingsStorage?.decodeBool(PREF_ALLOW_INSECURE, true) ?: true
+                } else allowinsecures[sel].toBoolean()
+                config.alpn = getEt(R.id.et_alpn).ifEmpty { null }
+                config.obfsPassword = getEt(R.id.et_obfs_password).ifEmpty { null }
+                config.portHopping = getEt(R.id.et_port_hopping).ifEmpty { null }
+                config.portHoppingInterval = getEt(R.id.et_port_hopping_interval).ifEmpty { null }
+                config.pinSHA256 = getEt(R.id.et_pin_sha256).ifEmpty { null }
+                config.bandwidthDown = getEt(R.id.et_bandwidth_down).ifEmpty { null }
+                config.bandwidthUp = getEt(R.id.et_bandwidth_up).ifEmpty { null }
+                config.hy1Protocol = getEt(R.id.et_hy1_protocol).ifEmpty { "udp" }
+                config.security = "tls"
+            }
+            EConfigType.SSH -> {
+                config.username = getEt(R.id.et_username).ifEmpty { null }
+                config.password = et_id.text.toString().trim().ifEmpty { null }
+                config.sshPrivateKey = getEt(R.id.et_ssh_private_key).ifEmpty { null }
+                config.sshPassphrase = getEt(R.id.et_ssh_passphrase).ifEmpty { null }
+                config.hostKeyFingerprint = getEt(R.id.et_ssh_host_key).ifEmpty { null }
+                if (config.password.isNullOrEmpty() && config.sshPrivateKey.isNullOrEmpty()) {
+                    toast(R.string.server_lab_id); return false
+                }
+            }
+            EConfigType.DNSTT, EConfigType.SLIPSTREAM -> {
+                config.publicKey = et_id.text.toString().trim().ifEmpty { null }
+                config.resolverMode = getSpinner(R.id.sp_resolver_mode, resources.getStringArray(R.array.resolver_modes))
+                config.congestionControl = getSpinner(R.id.sp_congestion, resources.getStringArray(R.array.congestion_controls))
+                config.keepAliveInterval = getEt(R.id.et_keepalive_ms).toIntOrNull()
+                config.cert = getEt(R.id.et_cert).ifEmpty { null }
+                config.resolver = getEt(R.id.et_resolver).ifEmpty { "1.1.1.1:53" }
+                config.innerType = getSpinner(R.id.sp_inner_type, resources.getStringArray(R.array.inner_types))
+                config.username = getEt(R.id.et_inner_user).ifEmpty { null }
+                config.password = getEt(R.id.et_inner_password).ifEmpty { null }
+                config.method = getEt(R.id.et_inner_method).ifEmpty { null }
+                config.sshPrivateKey = getEt(R.id.et_ssh_private_key).ifEmpty { null }
+                config.sshPassphrase = getEt(R.id.et_ssh_passphrase).ifEmpty { null }
+                config.hostKeyFingerprint = getEt(R.id.et_ssh_host_key).ifEmpty { null }
+            }
+            else -> return false
+        }
+        config.syncPluginOutbound()
+        return true
+    }
+
     private fun bindingServer(config: ServerConfig): Boolean {
+        if (config.isPluginProfile()) return bindingPlugin(config)
         val outbound = config.getProxyOutbound() ?: return false
         val streamSetting = config.outboundBean?.streamSettings ?: return false
 
@@ -276,6 +429,27 @@ class ServerActivity : BaseActivity() {
 
         //et_security.text = null
         sp_flow?.setSelection(0)
+        when (createConfigType) {
+            EConfigType.SSH -> et_port.text = Utils.getEditable("22")
+            EConfigType.DNSTT, EConfigType.SLIPSTREAM -> {
+                et_port.text = Utils.getEditable("53")
+                setEt(R.id.et_resolver, "1.1.1.1:53")
+                setEt(R.id.et_inner_method, "aes-256-gcm")
+            }
+            EConfigType.AMNEZIAWG -> {
+                setEt(R.id.et_mtu, "1280")
+                setEt(R.id.et_allowed_ips, "0.0.0.0/0, ::/0")
+                setEt(R.id.et_dns, "1.1.1.1")
+                setEt(R.id.et_local_address, AppConfig.WIREGUARD_LOCAL_ADDRESS_V4)
+            }
+            EConfigType.WIREGUARD -> {
+                setEt(R.id.et_mtu, AppConfig.WIREGUARD_LOCAL_MTU)
+                setEt(R.id.et_local_address, AppConfig.WIREGUARD_LOCAL_ADDRESS_V4)
+                setEt(R.id.et_reserved, "0,0,0")
+            }
+            EConfigType.HYSTERIA1 -> setEt(R.id.et_hy1_protocol, "udp")
+            else -> { }
+        }
         return true
     }
 
@@ -292,12 +466,14 @@ class ServerActivity : BaseActivity() {
             return false
         }
         val port = Utils.parseInt(et_port.text.toString())
-        if (port <= 0) {
+        val effectiveType = MmkvManager.decodeServerConfig(editGuid)?.configType ?: createConfigType
+        if (port <= 0 && effectiveType != EConfigType.HYSTERIA2) {
             toast(R.string.server_lab_port)
             return false
         }
         val config = MmkvManager.decodeServerConfig(editGuid) ?: ServerConfig.create(createConfigType)
-        if (config.configType != EConfigType.SOCKS && TextUtils.isEmpty(et_id.text.toString())) {
+        if (config.configType != EConfigType.SOCKS && config.configType != EConfigType.SSH &&
+            config.configType != EConfigType.SLIPSTREAM && TextUtils.isEmpty(et_id.text.toString())) {
             toast(R.string.server_lab_id)
             return false
         }
@@ -316,6 +492,16 @@ class ServerActivity : BaseActivity() {
         }
 
         config.remarks = et_remarks.text.toString().trim()
+        if (config.isPluginProfile()) {
+            if (!savePlugin(config, if (port > 0) port else 443)) return false
+            if (config.subscriptionId.isEmpty() && !subscriptionId.isNullOrEmpty()) {
+                config.subscriptionId = subscriptionId!!
+            }
+            MmkvManager.encodeServerConfig(editGuid, config)
+            toast(R.string.toast_success)
+            finish()
+            return true
+        }
         config.outboundBean?.settings?.vnext?.get(0)?.let { vnext ->
             saveVnext(vnext, port, config)
         }

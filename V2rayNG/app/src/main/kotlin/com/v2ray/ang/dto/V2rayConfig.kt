@@ -96,8 +96,8 @@ data class V2rayConfig(
                                      var alterId: Int? = null,
                                      var security: String = DEFAULT_SECURITY,
                                      var level: Int = DEFAULT_LEVEL,
-                                     var encryption: String = "",
-                                     var flow: String = "")
+                                     var encryption: String? = null,
+                                     var flow: String? = null)
             }
 
             data class ServersBean(var address: String = "",
@@ -329,7 +329,7 @@ data class V2rayConfig(
                                     publicKey: String? = null, shortId: String? = null, spiderX: String? = null) {
                 // Old xtls profiles map to tls (core dropped xtls security;
                 // Vision flow is preserved separately on the user/server).
-                security = when (streamSecurity) {
+                security = when (streamSecurity.lowercase()) {
                     TLS, XTLS -> TLS
                     REALITY -> REALITY
                     else -> ""
@@ -339,7 +339,7 @@ data class V2rayConfig(
                         tlsSettings = TlsSettingsBean(
                             allowInsecure = allowInsecure,
                             serverName = sni,
-                            fingerprint = fingerprint?.takeIf { it.isNotBlank() },
+                            fingerprint = fingerprint?.trim()?.lowercase()?.takeIf { it.isNotBlank() },
                             alpn = if (alpns.isNullOrEmpty()) null else alpns.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                         )
                         xtlsSettings = null
@@ -351,11 +351,14 @@ data class V2rayConfig(
                         tlsSettings = null
                         xtlsSettings = null
                         realitySettings = RealitySettingsBean(
-                            serverName = sni.takeIf { it.isNotBlank() },
-                            fingerprint = fingerprint?.takeIf { it.isNotBlank() } ?: "chrome",
-                            publicKey = publicKey?.trim()?.takeIf { it.isNotEmpty() },
+                            // Normalize: SNI case/trailing dot, pbk to
+                            // raw base64url (core RawURLEncoding rejects
+                            // +/= padded forms), spx percent-decoded once.
+                            serverName = sni.trim().lowercase().trimEnd('.').takeIf { it.isNotBlank() },
+                            fingerprint = fingerprint?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: "chrome",
+                            publicKey = publicKey?.trim()?.trimEnd('=')?.replace('+', '-')?.replace('/', '_')?.takeIf { it.isNotEmpty() },
                             shortId = shortId?.trim()?.takeIf { it.isNotEmpty() },
-                            spiderX = spiderX?.takeIf { it.isNotBlank() }
+                            spiderX = spiderX?.let { if (it.contains("%")) try { java.net.URLDecoder.decode(it, "UTF-8") } catch (e: Exception) { it } else it }?.takeIf { it.isNotBlank() }
                         )
                     }
                     else -> {
@@ -378,10 +381,15 @@ data class V2rayConfig(
                 return settings?.vnext?.get(0)?.address
             } else if (protocol.equals(EConfigType.SHADOWSOCKS.name, true)
                     || protocol.equals(EConfigType.SOCKS.name, true)
-                    || protocol.equals(EConfigType.TROJAN.name, true)) {
-                return settings?.servers?.get(0)?.address
-            } else if (protocol.equals(EConfigType.WIREGUARD.name, true)) {
-                return settings?.peers?.get(0)?.endpoint?.substringBeforeLast(":")
+                    || protocol.equals(EConfigType.TROJAN.name, true)
+                    || protocol.equals(EConfigType.WIREGUARD.name, true)
+                    || protocol.equals(EConfigType.HYSTERIA2.name, true)
+                    || protocol.equals(EConfigType.HYSTERIA1.name, true)
+                    || protocol.equals(EConfigType.SSH.name, true)
+                    || protocol.equals(EConfigType.AMNEZIAWG.name, true)
+                    || protocol.equals(EConfigType.DNSTT.name, true)
+                    || protocol.equals(EConfigType.SLIPSTREAM.name, true)) {
+                return settings?.servers?.getOrNull(0)?.address
             }
             return null
         }
@@ -392,10 +400,15 @@ data class V2rayConfig(
                 return settings?.vnext?.get(0)?.port
             } else if (protocol.equals(EConfigType.SHADOWSOCKS.name, true)
                     || protocol.equals(EConfigType.SOCKS.name, true)
-                    || protocol.equals(EConfigType.TROJAN.name, true)) {
-                return settings?.servers?.get(0)?.port
-            } else if (protocol.equals(EConfigType.WIREGUARD.name, true)) {
-                return settings?.peers?.get(0)?.endpoint?.substringAfterLast(":")?.toInt()
+                    || protocol.equals(EConfigType.TROJAN.name, true)
+                    || protocol.equals(EConfigType.WIREGUARD.name, true)
+                    || protocol.equals(EConfigType.HYSTERIA2.name, true)
+                    || protocol.equals(EConfigType.HYSTERIA1.name, true)
+                    || protocol.equals(EConfigType.SSH.name, true)
+                    || protocol.equals(EConfigType.AMNEZIAWG.name, true)
+                    || protocol.equals(EConfigType.DNSTT.name, true)
+                    || protocol.equals(EConfigType.SLIPSTREAM.name, true)) {
+                return settings?.servers?.getOrNull(0)?.port
             }
             return null
         }
@@ -409,8 +422,14 @@ data class V2rayConfig(
                 return settings?.servers?.get(0)?.password
             } else if (protocol.equals(EConfigType.SOCKS.name, true)) {
                 return settings?.servers?.get(0)?.users?.get(0)?.pass
-            } else if (protocol.equals(EConfigType.WIREGUARD.name, true)) {
-                return settings?.secretKey
+            } else if (protocol.equals(EConfigType.WIREGUARD.name, true)
+                    || protocol.equals(EConfigType.HYSTERIA2.name, true)
+                    || protocol.equals(EConfigType.HYSTERIA1.name, true)
+                    || protocol.equals(EConfigType.SSH.name, true)
+                    || protocol.equals(EConfigType.AMNEZIAWG.name, true)
+                    || protocol.equals(EConfigType.DNSTT.name, true)
+                    || protocol.equals(EConfigType.SLIPSTREAM.name, true)) {
+                return settings?.servers?.getOrNull(0)?.password
             }
             return null
         }

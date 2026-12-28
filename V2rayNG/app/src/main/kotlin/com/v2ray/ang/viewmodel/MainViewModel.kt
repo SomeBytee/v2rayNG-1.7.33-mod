@@ -68,6 +68,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun appendCustomConfigServer(server: String) {
+        // Raw WireGuard/AmneziaWG .conf via custom-config import.
+        if (server.contains("[Interface]") && server.contains("[Peer]")) {
+            val conf = com.v2ray.ang.fmt.AmneziawgFmt.parseConf(server)
+            if (conf != null) {
+                conf.subscriptionId = subscriptionId
+                conf.syncPluginOutbound()
+                val key = MmkvManager.encodeServerConfig("", conf)
+                serverList.add(key)
+                serversCache.add(ServersCache(key, conf))
+                return
+            }
+        }
         val config = ServerConfig.create(EConfigType.CUSTOM)
         config.remarks = System.currentTimeMillis().toString()
         config.subscriptionId = subscriptionId

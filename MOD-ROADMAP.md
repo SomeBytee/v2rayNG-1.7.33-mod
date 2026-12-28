@@ -15,7 +15,7 @@ features are added in staged Mods, one aspect at a time.
   minimal API adaptations (`initV2Env`/`measureDelay`/
   `measureOutboundDelay` gained a second argument). No new
   protocols yet — Mod1 proves install + stock configs + ping feel.
-- **Mod2** (this): ping fix + Reality/XHTTP/HTTPUpgrade + mux +
+- **Mod2**: ping fix + Reality/XHTTP/HTTPUpgrade + mux +
   allowInsecure default ON.
   - Ping: Mod1 showed 300-400 ms vs ~120 ms in the old build
     because Mod1 supplied an HTTPS delay-test URL to the new core
@@ -52,10 +52,37 @@ features are added in staged Mods, one aspect at a time.
     Existing profiles are untouched until re-imported.
   - Old xtls security binds/maps to tls; quic transport imports
     as tcp (core dropped quic). Stock WireGuard is still a stub.
-- **Mod3** (next, after Mod2 ping verdict): Hysteria1 + Hysteria2
-  + WireGuard/AmneziaWG sidecars.
-- **Mod4**: SSH + DNSTT + Slipstream sidecars; QR/clipboard/
-  subscription import for every config type.
+- **Mod3** (this): Reality core fix + Hysteria1/2 + WireGuard/
+  AmneziaWG sidecars.
+  - Reality EOF root cause: Mod1/Mod2 core Xray 25.3.6 predates
+    REALITY X25519MLKEM768 (25.5.16); current servers reject its
+    ClientHello. Core bumped to AndroidLibXrayLite v25.12.2
+    (last 25.x: MLKEM Reality + allowInsecure still accepted;
+    26.x makes allowInsecure fatal). API adapted to
+    CoreController/startLoop/initCoreEnv; app always excluded
+    from its own TUN. pbk normalized to raw base64url, SNI
+    lowercased, spiderX percent-decoded, DNS queryStrategy
+    UseIPv4, redacted reality log with core version + sid_len.
+  - Sidecars built from source in CI (mod-plugins/ +
+    .github/scripts/build-plugins.sh): libawg (WireGuard +
+    AmneziaWG netstack, keepalive/MTU clamp/reserved/AWG
+    params), libhysteria1 (mihomo transport/hysteria; upstream
+    Hy1 core cannot build on Go 1.24), libhysteria2 (upstream
+    apernet/hysteria app/v2.6.1 pinned commit, cloned in CI).
+    Loopback SOCKS5, stderr drained to ring log, watchdog
+    restart cap 5, connected ping through live sidecar,
+    group real-delay best-of-3 for sidecar profiles.
+  - EConfigType: HYSTERIA2=9, SSH=11, AMNEZIAWG=12, DNSTT=13,
+    SLIPSTREAM=14, HYSTERIA1=15 (8/10 gaps kept, no renumber).
+  - Import/export/manual forms: hysteria2:// hy2:// hysteria://
+    wireguard:// wg:// awg:// vpn:// (base64url plain .conf,
+    incl. S3/S4/I1-I5) and raw .conf; allowInsecure default ON
+    for Hy1/Hy2 import, explicit 0 respected; base64 keys never
+    form-decoded (+ preserved).
+- **Mod4** (next): SSH + DNSTT + Slipstream sidecars
+  (libssh/libdnstt/libslipstream), ssh:// dnst:// dnstt://
+  slipstream:// + base64-JSON forms, inner backend picker.
+  TCP-only; Slipstream cert pinning stored, not enforced.
 - **Mod5**: stability/crash pack (serialized control, disconnect
   wins, tun2socks output drain, watchdog + auto-reconnect, crash log).
 - **Mod6**: group Real-delay best-of-3 next to each config.

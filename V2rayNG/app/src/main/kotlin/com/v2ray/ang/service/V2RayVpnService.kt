@@ -97,6 +97,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
 
     override fun onDestroy() {
         super.onDestroy()
+        com.v2ray.ang.util.PluginUtil.stopPlugin()
         V2RayServiceManager.cancelNotification()
     }
 
@@ -147,10 +148,20 @@ class V2RayVpnService : VpnService(), ServiceControl {
 
         builder.setSession(V2RayServiceManager.currentConfig?.remarks.orEmpty())
 
+        // Mod3: always exclude ourselves from the TUN. Sidecar child
+        // processes share our UID and cannot call VpnService.protect();
+        // without this their upstream sockets loop into the tunnel.
+        if (settingsStorage?.decodeBool(AppConfig.PREF_PER_APP_PROXY) != true) {
+            try { builder.addDisallowedApplication(packageName) } catch (e: Exception) { }
+        }
         if (settingsStorage?.decodeBool(AppConfig.PREF_PER_APP_PROXY) == true) {
             val apps = settingsStorage?.decodeStringSet(AppConfig.PREF_PER_APP_PROXY_SET)
             val bypassApps = settingsStorage?.decodeBool(AppConfig.PREF_BYPASS_APPS) ?: false
+            if (bypassApps) {
+                try { builder.addDisallowedApplication(packageName) } catch (e: Exception) { }
+            }
             apps?.forEach {
+                if (it == packageName) return@forEach
                 try {
                     if (bypassApps)
                         builder.addDisallowedApplication(it)

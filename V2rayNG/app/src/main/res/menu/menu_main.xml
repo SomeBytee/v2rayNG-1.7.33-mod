@@ -36,6 +36,23 @@
                 app:showAsAction="never" />
 
             <item
+                android:id="@+id/import_manually_wireguard"
+                android:title="@string/menu_item_import_config_manually_wireguard"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_amneziawg"
+                android:title="@string/menu_item_import_config_manually_amneziawg"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_hysteria2"
+                android:title="@string/menu_item_import_config_manually_hysteria2"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_hysteria1"
+                android:title="@string/menu_item_import_config_manually_hysteria1"
+                app:showAsAction="never" />
+
+            <item
                 android:title="@string/menu_item_import_config_custom"
                 app:showAsAction="always">
                 <menu>

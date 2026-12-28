@@ -239,6 +239,22 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
             importManually(EConfigType.TROJAN.value)
             true
         }
+        R.id.import_manually_wireguard -> {
+            importManually(EConfigType.WIREGUARD.value)
+            true
+        }
+        R.id.import_manually_amneziawg -> {
+            importManually(EConfigType.AMNEZIAWG.value)
+            true
+        }
+        R.id.import_manually_hysteria2 -> {
+            importManually(EConfigType.HYSTERIA2.value)
+            true
+        }
+        R.id.import_manually_hysteria1 -> {
+            importManually(EConfigType.HYSTERIA1.value)
+            true
+        }
         R.id.import_config_custom_clipboard -> {
             importConfigCustomClipboard()
             true

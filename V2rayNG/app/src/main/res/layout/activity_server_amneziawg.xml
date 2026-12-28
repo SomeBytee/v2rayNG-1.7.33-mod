@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    tools:context=".ui.ServerActivity">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="@dimen/layout_margin_top_height">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/title_server" android:textAppearance="@style/TextAppearance.AppCompat.Subhead" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Remarks" />
+            <EditText android:id="@+id/et_remarks" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Address" />
+            <EditText android:id="@+id/et_address" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Port" />
+            <EditText android:id="@+id/et_port" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Private key" />
+            <EditText android:id="@+id/et_id" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Public key" />
+            <EditText android:id="@+id/et_public_key" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Preshared key" />
+            <EditText android:id="@+id/et_preshared_key" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Local address" />
+            <EditText android:id="@+id/et_local_address" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="DNS" />
+            <EditText android:id="@+id/et_dns" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MTU" />
+            <EditText android:id="@+id/et_mtu" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Allowed IPs" />
+            <EditText android:id="@+id/et_allowed_ips" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Persistent keepalive" />
+            <EditText android:id="@+id/et_keepalive" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Reserved" />
+            <EditText android:id="@+id/et_reserved" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia JC" />
+            <EditText android:id="@+id/et_awg_jc" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia JMIN" />
+            <EditText android:id="@+id/et_awg_jmin" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia JMAX" />
+            <EditText android:id="@+id/et_awg_jmax" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia S1" />
+            <EditText android:id="@+id/et_awg_s1" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia S2" />
+            <EditText android:id="@+id/et_awg_s2" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia S3" />
+            <EditText android:id="@+id/et_awg_s3" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia S4" />
+            <EditText android:id="@+id/et_awg_s4" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="number" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia H1" />
+            <EditText android:id="@+id/et_awg_h1" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia H2" />
+            <EditText android:id="@+id/et_awg_h2" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia H3" />
+            <EditText android:id="@+id/et_awg_h3" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia H4" />
+            <EditText android:id="@+id/et_awg_h4" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia I1" />
+            <EditText android:id="@+id/et_awg_i1" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia I2" />
+            <EditText android:id="@+id/et_awg_i2" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia I3" />
+            <EditText android:id="@+id/et_awg_i3" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia I4" />
+            <EditText android:id="@+id/et_awg_i4" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/layout_margin_top_height" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amnezia I5" />
+            <EditText android:id="@+id/et_awg_i5" android:layout_width="match_parent"
+                android:layout_height="@dimen/edit_height" android:inputType="text" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

@@ -84,6 +84,13 @@ object AppConfig {
     const val PORT_SOCKS = "10808"
     const val PORT_HTTP = "10809"
 
+    // Mod3/Mod4 plugin profile types
+    const val HY2 = "hy2://"
+    const val TLS = "tls"
+    const val WIREGUARD_LOCAL_ADDRESS_V4 = "172.16.0.2/32"
+    const val WIREGUARD_LOCAL_ADDRESS_V6 = "2606:4700:110:8f81:d551:a0:532e:a2b3/128"
+    const val WIREGUARD_LOCAL_MTU = "1420"
+
     const val MSG_REGISTER_CLIENT = 1
     const val MSG_STATE_RUNNING = 11
     const val MSG_STATE_NOT_RUNNING = 12

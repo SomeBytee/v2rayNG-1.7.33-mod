@@ -21,8 +21,8 @@ android {
         minSdkVersion 21
         targetSdkVersion Integer.parseInt("$targetSdkVer")
         multiDexEnabled true
-        versionCode 497
-        versionName "1.7.33-mod2"
+        versionCode 498
+        versionName "1.7.33-mod3"
     }
 
     if (props["sign"]) {
@@ -61,6 +61,12 @@ android {
                 signingConfig signingConfigs.release
             }
             ndk.abiFilters 'x86', 'x86_64', 'armeabi-v7a', 'arm64-v8a'
+        }
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 

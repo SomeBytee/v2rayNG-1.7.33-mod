@@ -20,6 +20,7 @@ import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.ui.MainActivity
 import com.v2ray.ang.util.MessageUtil
+import com.v2ray.ang.util.PluginUtil
 import com.v2ray.ang.util.RapidPing
 import com.v2ray.ang.util.MmkvManager
 import com.v2ray.ang.util.Utils
@@ -29,8 +30,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import libv2ray.Libv2ray
-import libv2ray.V2RayPoint
-import libv2ray.V2RayVPNServiceSupportsSet
+import libv2ray.CoreCallbackHandler
+import libv2ray.CoreController
 import rx.Observable
 import rx.Subscription
 import java.lang.ref.SoftReference
@@ -42,7 +43,7 @@ object V2RayServiceManager {
     private const val NOTIFICATION_PENDING_INTENT_STOP_V2RAY = 1
     private const val NOTIFICATION_ICON_THRESHOLD = 3000
 
-    val v2rayPoint: V2RayPoint = Libv2ray.newV2RayPoint(V2RayCallback(), Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1)
+    val v2rayPoint: CoreController = Libv2ray.newCoreController(V2RayCallback())
     private val mMsgReceive = ReceiveMessageHandler()
     private val mainStorage by lazy { MMKV.mmkvWithID(MmkvManager.ID_MAIN, MMKV.MULTI_PROCESS_MODE) }
     private val settingsStorage by lazy { MMKV.mmkvWithID(MmkvManager.ID_SETTING, MMKV.MULTI_PROCESS_MODE) }
@@ -51,7 +52,7 @@ object V2RayServiceManager {
         set(value) {
             field = value
             Seq.setContext(value?.get()?.getService()?.applicationContext)
-            Libv2ray.initV2Env(Utils.userAssetPath(value?.get()?.getService()), Utils.getDeviceIdForXUDPBaseKey())
+            Libv2ray.initCoreEnv(Utils.userAssetPath(value?.get()?.getService()), Utils.getDeviceIdForXUDPBaseKey())
         }
     var currentConfig: ServerConfig? = null
 
@@ -86,7 +87,7 @@ object V2RayServiceManager {
         }
     }
 
-    private class V2RayCallback : V2RayVPNServiceSupportsSet {
+    private class V2RayCallback : CoreCallbackHandler {
         override fun shutdown(): Long {
             val serviceControl = serviceControl?.get() ?: return -1
             // called by go
@@ -99,23 +100,12 @@ object V2RayServiceManager {
             }
         }
 
-        override fun prepare(): Long {
-            return 0
-        }
-
-        override fun protect(l: Long): Boolean {
-            val serviceControl = serviceControl?.get() ?: return true
-            return serviceControl.vpnProtect(l.toInt())
-        }
-
         override fun onEmitStatus(l: Long, s: String?): Long {
-            //Logger.d(s)
             return 0
         }
 
-        override fun setup(s: String): Long {
+        override fun startup(): Long {
             val serviceControl = serviceControl?.get() ?: return -1
-            //Logger.d(s)
             return try {
                 serviceControl.startService()
                 lastQueryTime = System.currentTimeMillis()
@@ -147,12 +137,14 @@ object V2RayServiceManager {
                 Log.d(ANG_PACKAGE, e.toString())
             }
 
-            v2rayPoint.configureFileContent = result.content
-            v2rayPoint.domainName = config.getV2rayPointDomainAndPort()
             currentConfig = config
+            // Sidecar first, so its SOCKS port exists before TUN traffic.
+            if (result.sidecarPort > 0) {
+                PluginUtil.runPlugin(service, config, result.sidecarPort)
+            }
 
             try {
-                v2rayPoint.runLoop(settingsStorage?.decodeBool(AppConfig.PREF_PREFER_IPV6) ?: false)
+                v2rayPoint.startLoop(result.content)
             } catch (e: Exception) {
                 Log.d(ANG_PACKAGE, e.toString())
             }
@@ -165,6 +157,7 @@ object V2RayServiceManager {
                 MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
                 showNotification()
             } else {
+                PluginUtil.stopPlugin()
                 runningPingPort = 0
                 RapidPing.closeAll()
                 MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, "")
@@ -179,6 +172,7 @@ object V2RayServiceManager {
         synchronized(pingLock) { pingPending = false }
         runningPingPort = 0
         RapidPing.closeAll()
+        PluginUtil.stopPlugin()
         val service = serviceControl?.get()?.getService() ?: return
 
         if (v2rayPoint.isRunning) {

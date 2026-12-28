@@ -330,7 +330,7 @@ object AmneziawgFmt {
             sb.appendLine("PresharedKey = ${config.preSharedKey}")
         }
         if (!config.allowedIps.isNullOrEmpty()) sb.appendLine("AllowedIPs = ${config.allowedIps}")
-        val host = Utils.getIpv6Address(config.server)
+        val host = Utils.getIpv6Address(config.server.orEmpty())
         sb.appendLine("Endpoint = $host:${config.serverPort.orEmpty()}")
         config.persistentKeepalive?.let { sb.appendLine("PersistentKeepalive = $it") }
         return sb.toString()
@@ -351,7 +351,7 @@ object AmneziawgFmt {
             privateKey = config.secretKey.orEmpty(),
             publicKey = config.publicKey.orEmpty(),
             presharedKey = config.preSharedKey?.ifEmpty { null },
-            endpoint = "${Utils.getIpv6Address(config.server)}:${config.serverPort.orEmpty()}",
+            endpoint = "${Utils.getIpv6Address(config.server.orEmpty())}:${config.serverPort.orEmpty()}",
             addresses = splitList(config.localAddress) ?: listOf("172.16.0.2/32"),
             dns = splitList(config.dns),
             mtu = config.mtu,

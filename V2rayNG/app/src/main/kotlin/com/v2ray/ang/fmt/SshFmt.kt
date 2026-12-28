@@ -41,7 +41,7 @@ object SshFmt {
             }
             append("@")
         }
-        val host = Utils.getIpv6Address(config.server)
+        val host = Utils.getIpv6Address(config.server.orEmpty())
         val query = LinkUtil.buildQuery(
             listOf(
                 "privatekey" to config.sshPrivateKey?.let { LinkUtil.encodeBase64Url(it) },

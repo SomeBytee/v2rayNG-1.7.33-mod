@@ -7,6 +7,7 @@ import com.v2ray.ang.dto.Hysteria2Bean
 import com.v2ray.ang.dto.ServerConfig
 import com.v2ray.ang.dto.V2rayConfig.OutboundBean
 import com.v2ray.ang.extension.idnHost
+import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.util.MmkvManager
 import com.v2ray.ang.util.Utils
 import java.net.URI
@@ -94,7 +95,7 @@ object Hysteria2Fmt {
             if (config.portHopping.isNullOrEmpty())
                 config.getServerAddressAndPort()
             else
-                Utils.getIpv6Address(config.server) + ":" + config.portHopping
+                Utils.getIpv6Address(config.server.orEmpty()) + ":" + config.portHopping
 
         val bean = Hysteria2Bean(
             server = server,
@@ -118,9 +119,5 @@ object Hysteria2Fmt {
     }
 
 
-    fun toOutbound(profileItem: ServerConfig): OutboundBean? {
-        val outboundBean = OutboundBean.create(EConfigType.HYSTERIA2)
-        return outboundBean
-    }
 
 }

@@ -52,7 +52,7 @@ features are added in staged Mods, one aspect at a time.
     Existing profiles are untouched until re-imported.
   - Old xtls security binds/maps to tls; quic transport imports
     as tcp (core dropped quic). Stock WireGuard is still a stub.
-- **Mod3** (this): Reality core fix + Hysteria1/2 + WireGuard/
+- **Mod3**: Reality core fix + Hysteria1/2 + WireGuard/
   AmneziaWG sidecars.
   - Reality EOF root cause: Mod1/Mod2 core Xray 25.3.6 predates
     REALITY X25519MLKEM768 (25.5.16); current servers reject its
@@ -79,10 +79,14 @@ features are added in staged Mods, one aspect at a time.
     incl. S3/S4/I1-I5) and raw .conf; allowInsecure default ON
     for Hy1/Hy2 import, explicit 0 respected; base64 keys never
     form-decoded (+ preserved).
-- **Mod4** (next): SSH + DNSTT + Slipstream sidecars
-  (libssh/libdnstt/libslipstream), ssh:// dnst:// dnstt://
-  slipstream:// + base64-JSON forms, inner backend picker.
-  TCP-only; Slipstream cert pinning stored, not enforced.
+- **Mod4** (this): SSH + DNSTT + Slipstream sidecars
+  (libssh/libdnstt/libslipstream built from mod-plugins/ in CI),
+  ssh:// dnst:// dnstt:// slipstream:// + Slipstreamplus/DNST
+  base64-JSON import, share/export, manual forms with inner
+  backend picker (SOCKS/SSH/Shadowsocks) for DNSTT/Slipstream,
+  connected ping + group best-of-3 through live sidecar.
+  Limits: SSH/DNSTT/Slipstream are TCP-only; Slipstream cert
+  pinning is stored, not enforced.
 - **Mod5**: stability/crash pack (serialized control, disconnect
   wins, tun2socks output drain, watchdog + auto-reconnect, crash log).
 - **Mod6**: group Real-delay best-of-3 next to each config.

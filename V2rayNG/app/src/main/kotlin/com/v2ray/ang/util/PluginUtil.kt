@@ -8,8 +8,10 @@ import com.v2ray.ang.dto.EConfigType
 import com.v2ray.ang.dto.ServerConfig
 import com.google.gson.Gson
 import com.v2ray.ang.fmt.AmneziawgFmt
+import com.v2ray.ang.fmt.DnstFmt
 import com.v2ray.ang.fmt.Hysteria1Fmt
 import com.v2ray.ang.fmt.Hysteria2Fmt
+import com.v2ray.ang.fmt.SshFmt
 import com.v2ray.ang.service.ProcessService
 import java.io.File
 
@@ -42,10 +44,10 @@ object PluginUtil {
         return when (configType) {
             EConfigType.HYSTERIA2 -> "libhysteria2.so"
             EConfigType.HYSTERIA1 -> "libhysteria1.so"
-            EConfigType.SSH -> null // Mod4
+            EConfigType.SSH -> "libssh.so"
             EConfigType.WIREGUARD, EConfigType.AMNEZIAWG -> "libawg.so"
-            EConfigType.DNSTT -> null // Mod4
-            EConfigType.SLIPSTREAM -> null // Mod4
+            EConfigType.DNSTT -> "libdnstt.so"
+            EConfigType.SLIPSTREAM -> "libslipstream.so"
             else -> null
         }
     }
@@ -55,10 +57,10 @@ object PluginUtil {
         return when (config.configType) {
             EConfigType.HYSTERIA2 -> Hysteria2Fmt.toNativeConfig(config, socksPort)
             EConfigType.HYSTERIA1 -> Hysteria1Fmt.toNativeConfig(config, socksPort)
-            EConfigType.SSH -> null // Mod4
+            EConfigType.SSH -> SshFmt.toNativeConfig(config, socksPort)
             EConfigType.WIREGUARD, EConfigType.AMNEZIAWG -> AmneziawgFmt.toNativeConfig(config, socksPort)
-            EConfigType.DNSTT -> null // Mod4
-            EConfigType.SLIPSTREAM -> null // Mod4
+            EConfigType.DNSTT -> DnstFmt.toNativeConfigDnstt(config, socksPort)
+            EConfigType.SLIPSTREAM -> DnstFmt.toNativeConfigSlipstream(config, socksPort)
             else -> null
         }
     }

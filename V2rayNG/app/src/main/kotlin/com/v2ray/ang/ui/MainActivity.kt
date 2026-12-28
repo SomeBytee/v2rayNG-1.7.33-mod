@@ -255,6 +255,18 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
             importManually(EConfigType.HYSTERIA1.value)
             true
         }
+        R.id.import_manually_ssh -> {
+            importManually(EConfigType.SSH.value)
+            true
+        }
+        R.id.import_manually_dnstt -> {
+            importManually(EConfigType.DNSTT.value)
+            true
+        }
+        R.id.import_manually_slipstream -> {
+            importManually(EConfigType.SLIPSTREAM.value)
+            true
+        }
         R.id.import_config_custom_clipboard -> {
             importConfigCustomClipboard()
             true

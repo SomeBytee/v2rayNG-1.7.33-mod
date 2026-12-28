@@ -34,6 +34,9 @@
     <string name="menu_item_import_config_manually_amneziawg">Type manually[AmneziaWG]</string>
     <string name="menu_item_import_config_manually_hysteria2">Type manually[Hysteria2]</string>
     <string name="menu_item_import_config_manually_hysteria1">Type manually[Hysteria1]</string>
+    <string name="menu_item_import_config_manually_ssh">Type manually[SSH]</string>
+    <string name="menu_item_import_config_manually_dnstt">Type manually[DNSTT]</string>
+    <string name="menu_item_import_config_manually_slipstream">Type manually[Slipstream]</string>
     <string name="menu_item_import_config_custom">custom config</string>
     <string name="menu_item_import_config_custom_clipboard">Import custom config from Clipboard</string>
     <string name="menu_item_import_config_custom_local">Import custom config from locally</string>

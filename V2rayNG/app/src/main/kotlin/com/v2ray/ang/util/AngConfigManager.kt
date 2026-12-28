@@ -22,8 +22,10 @@ import java.net.URI
 import java.util.*
 import com.v2ray.ang.extension.idnHost
 import com.v2ray.ang.fmt.AmneziawgFmt
+import com.v2ray.ang.fmt.DnstFmt
 import com.v2ray.ang.fmt.Hysteria1Fmt
 import com.v2ray.ang.fmt.Hysteria2Fmt
+import com.v2ray.ang.fmt.SshFmt
 import com.v2ray.ang.fmt.WireguardFmt
 
 object AngConfigManager {
@@ -340,11 +342,15 @@ object AngConfigManager {
                 val lower = str.trim().lowercase()
                 val trimmed = str.trim()
                 config = when {
+                    lower.startsWith("ssh://") -> SshFmt.parse(trimmed)
                     lower.startsWith("vpn://") -> AmneziawgFmt.parseVpnLink(trimmed)
                     lower.startsWith("awg://") || lower.startsWith("amneziawg://") ||
                         lower.startsWith("wg://") -> AmneziawgFmt.parseLink(trimmed)
                     lower.startsWith("wireguard://") ->
                         AmneziawgFmt.parseLink(trimmed) ?: WireguardFmt.parse(trimmed)
+                    lower.startsWith("dnst://") -> DnstFmt.parseDnst(trimmed)
+                    lower.startsWith("dnstt://") -> DnstFmt.parseDnstt(trimmed)
+                    lower.startsWith("slipstream://") -> DnstFmt.parseSlipstream(trimmed)
                     lower.startsWith("hysteria2://") || lower.startsWith("hy2://") ->
                         Hysteria2Fmt.parse(trimmed)
                     lower.startsWith("hysteria://") || lower.startsWith("hy1://") ->
@@ -650,9 +656,9 @@ object AngConfigManager {
                 EConfigType.WIREGUARD -> WireguardFmt.toUri(config)
                 EConfigType.HYSTERIA2 -> Hysteria2Fmt.toUri(config)
                 EConfigType.HYSTERIA1 -> Hysteria1Fmt.toUri(config)
-                EConfigType.SSH -> "" // Mod4
+                EConfigType.SSH -> SshFmt.toUri(config)
                 EConfigType.AMNEZIAWG -> AmneziawgFmt.toUri(config)
-                EConfigType.DNSTT, EConfigType.SLIPSTREAM -> "" // Mod4
+                EConfigType.DNSTT, EConfigType.SLIPSTREAM -> DnstFmt.toUri(config)
                 EConfigType.SHADOWSOCKS -> {
                     val remark = "#" + Utils.urlEncode(config.remarks)
                     val pw = Utils.encode("${outbound.getSecurityEncryption()}:${outbound.getPassword()}")

@@ -98,7 +98,7 @@ TARGETS=(
   "x86_64:amd64:x86_64-linux-android21"
   "x86:386:i686-linux-android21"
 )
-PLUGINS=(libawg libhysteria1) # Mod3; libssh/libdnstt/libslipstream join in Mod4
+PLUGINS=(libssh libawg libdnstt libslipstream libhysteria1)
 
 # Fail loudly up front if any clang target is missing.
 for entry in "${TARGETS[@]}"; do

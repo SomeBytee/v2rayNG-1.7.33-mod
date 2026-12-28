@@ -1,0 +1,85 @@
+name: Release (manual republish)
+
+# ============================================================
+# FROZEN THIN SHELL — pasted once by the repo owner, never
+# edited again. Normal Mods release automatically from
+# build.yml on push to main (one build per Mod, no double CI).
+# This workflow is only a manual re-run button: it rebuilds
+# current main with the same scripts and re-publishes the
+# release for the current versionName (assets replaced).
+# Everything variable: .github/ci/config.env + .github/scripts/
+# ============================================================
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      HAS_APP_KEYSTORE: ${{ secrets.APP_KEYSTORE_BASE64 != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read CI config
+        id: cfg
+        run: |
+          set -a; source .github/ci/config.env; set +a
+          echo "java=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
+          echo "go=$GO_VERSION" >> "$GITHUB_OUTPUT"
+          echo "ndk=$NDK_VERSION" >> "$GITHUB_OUTPUT"
+          cat .github/ci/config.env
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.cfg.outputs.java }}
+
+      - name: Setup Android
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.cfg.outputs.go }}
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: ${{ steps.cfg.outputs.ndk }}
+          add-to-path: true
+          link-to-sdk: true
+          local-cache: true
+
+      - name: Fetch binaries
+        run: bash .github/scripts/fetch-binaries.sh
+
+      - name: Build plugins
+        run: bash .github/scripts/build-plugins.sh
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+
+      - name: Build APK
+        run: bash .github/scripts/build-apk.sh
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
+          APP_KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+          APP_KEYSTORE_ALIAS: ${{ secrets.APP_KEYSTORE_ALIAS }}
+          APP_KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+
+      - name: Publish release
+        run: bash .github/scripts/publish-release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}

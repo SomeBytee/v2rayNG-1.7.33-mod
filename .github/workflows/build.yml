@@ -28,7 +28,7 @@ jobs:
       HAS_APP_KEYSTORE: ${{ secrets.APP_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Read CI config
         id: cfg

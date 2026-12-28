@@ -7,6 +7,12 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 # shellcheck disable=SC1091
 source .github/ci/config.env
+# Mirror output to a log; on failure emit the tail as ::error::
+# annotations so the cause is visible via the public checks API
+# (job logs themselves need admin rights to download).
+BUILD_LOG="$(mktemp)"
+exec > >(tee "$BUILD_LOG") 2>&1
+trap 'rc=$?; if [ $rc -ne 0 ]; then sleep 1; tail -n 80 "$BUILD_LOG" | sed -e "s/%/%25/g" | awk "BEGIN{RS=\"\"} {gsub(/\n/,\"%0A\"); print \"::error::build-apk tail: \" \$0}"; fi' EXIT
 echo "== build-apk: java=$(java -version 2>&1 | head -n1)"
 echo "== build-apk: config JAVA=$JAVA_VERSION platform=$ANDROID_PLATFORM buildTools=$ANDROID_BUILD_TOOLS core=$CORE_AAR_TAG"
 

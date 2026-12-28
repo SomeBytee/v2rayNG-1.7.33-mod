@@ -252,9 +252,4 @@ object SpeedtestUtil {
         return true
     }
 
-    fun getLibVersion(): String {
-        return Libv2ray.checkVersionX()
-    }
-
-
 }

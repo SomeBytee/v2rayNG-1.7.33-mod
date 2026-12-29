@@ -14,6 +14,7 @@ import com.tencent.mmkv.MMKV
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.ERoutingMode
+import com.v2ray.ang.util.DnsChanger
 import com.v2ray.ang.util.MmkvManager
 import com.v2ray.ang.util.MyContextWrapper
 import com.v2ray.ang.util.Utils
@@ -114,10 +115,27 @@ class V2RayVpnService : VpnService(), ServiceControl {
 
         val routingMode = settingsStorage?.decodeString(AppConfig.PREF_ROUTING_MODE) ?: ERoutingMode.GLOBAL_PROXY.value
 
+        // Mod5: DNS Changer mode. Advertise the chosen DNS
+        // server(s) and route ONLY those IPs into the TUN;
+        // everything else bypasses the VPN entirely. DNS packets
+        // go tun2socks -> core socks -> freedom to the real
+        // server; we are excluded from the TUN, so no loop.
+        val dnsServers = if (DnsChanger.isDesiredActive()) DnsChanger.servers() else emptyList()
+        val dnsMode = dnsServers.isNotEmpty()
+
         builder.setMtu(VPN_MTU)
         builder.addAddress(PRIVATE_VLAN4_CLIENT, 30)
-        //builder.addDnsServer(PRIVATE_VLAN4_ROUTER)
-        if (routingMode == ERoutingMode.BYPASS_LAN.value || routingMode == ERoutingMode.BYPASS_LAN_MAINLAND.value) {
+        if (dnsMode) {
+            if (dnsServers.any { DnsChanger.isIpv6(it) }) {
+                builder.addAddress(PRIVATE_VLAN6_CLIENT, 126)
+            }
+            dnsServers.forEach { server ->
+                builder.addDnsServer(server)
+                builder.addRoute(server, if (DnsChanger.isIpv6(server)) 128 else 32)
+            }
+            builder.setSession(getString(R.string.title_dns_changer))
+            try { builder.addDisallowedApplication(packageName) } catch (e: Exception) { }
+        } else if (routingMode == ERoutingMode.BYPASS_LAN.value || routingMode == ERoutingMode.BYPASS_LAN_MAINLAND.value) {
             resources.getStringArray(R.array.bypass_private_ip_address).forEach {
                 val addr = it.split('/')
                 builder.addRoute(addr[0], addr[1].toInt())
@@ -126,6 +144,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
             builder.addRoute("0.0.0.0", 0)
         }
 
+        if (!dnsMode) {
         if (settingsStorage?.decodeBool(AppConfig.PREF_PREFER_IPV6) == true) {
             builder.addAddress(PRIVATE_VLAN6_CLIENT, 126)
             if (routingMode == ERoutingMode.BYPASS_LAN.value || routingMode == ERoutingMode.BYPASS_LAN_MAINLAND.value) {
@@ -172,6 +191,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
                 }
             }
         }
+        } // !dnsMode
 
         // Close the old interface since the parameters have been changed.
         try {
@@ -215,11 +235,17 @@ class V2RayVpnService : VpnService(), ServiceControl {
                 "--enable-udprelay",
                 "--loglevel", "notice")
 
-        if (settingsStorage?.decodeBool(AppConfig.PREF_PREFER_IPV6) == true) {
+        // Mod5: an IPv6 DNS server needs the v6 netif too, even
+        // when prefer-IPv6 is off for config connections.
+        val dnsMode = DnsChanger.isDesiredActive() && DnsChanger.servers().isNotEmpty()
+        if (settingsStorage?.decodeBool(AppConfig.PREF_PREFER_IPV6) == true ||
+            (dnsMode && DnsChanger.servers().any { DnsChanger.isIpv6(it) })) {
             cmd.add("--netif-ip6addr")
             cmd.add(PRIVATE_VLAN6_ROUTER)
         }
-        if (settingsStorage?.decodeBool(AppConfig.PREF_LOCAL_DNS_ENABLED) == true) {
+        // Mod5: never hijack DNS to the local-DNS port in DNS
+        // Changer mode; packets must reach the chosen server.
+        if (!dnsMode && settingsStorage?.decodeBool(AppConfig.PREF_LOCAL_DNS_ENABLED) == true) {
             val localDnsPort = Utils.parseInt(settingsStorage?.decodeString(AppConfig.PREF_LOCAL_DNS_PORT), AppConfig.PORT_LOCAL_DNS.toInt())
             cmd.add("--dnsgw")
             cmd.add("127.0.0.1:${localDnsPort}")

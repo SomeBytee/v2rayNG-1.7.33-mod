@@ -209,6 +209,27 @@
     <string name="connection_test_error_status_code">Error code: #%d</string>
     <string name="connection_connected">Connected, tap to check connection</string>
     <string name="connection_not_connected">Not connected</string>
+    <string name="title_dns_changer">DNS Changer</string>
+    <string name="dns_changer_preset">Preset</string>
+    <string name="dns_changer_primary">Primary DNS (IP)</string>
+    <string name="dns_changer_secondary">Secondary DNS (IP)</string>
+    <string name="dns_changer_optional">Optional</string>
+    <string name="dns_changer_activate">Activate</string>
+    <string name="dns_changer_deactivate">Deactivate</string>
+    <string name="dns_changer_test_domain">Test domain</string>
+    <string name="dns_changer_test">Test DNS</string>
+    <string name="dns_changer_status_active">DNS Changer active: %1$s</string>
+    <string name="dns_changer_status_config">A config is connected. Activate stops it and starts DNS Changer.</string>
+    <string name="dns_changer_status_starting">DNS Changer starting…</string>
+    <string name="dns_changer_status_inactive">DNS Changer inactive</string>
+    <string name="dns_changer_active_status">DNS Changer active</string>
+    <string name="dns_changer_invalid_primary">Enter a valid primary DNS IP</string>
+    <string name="dns_changer_invalid_secondary">Enter a valid secondary DNS IP, or leave it empty</string>
+    <string name="dns_changer_invalid_domain">Enter a valid domain</string>
+    <string name="dns_changer_vpn_permission_denied">VPN permission denied, DNS Changer not started</string>
+    <string name="dns_changer_test_result">%1$s → %2$s (%3$d ms)</string>
+    <string name="dns_changer_test_failed">%1$s failed: %2$s (%3$d ms)</string>
+    <string name="dns_changer_note">Only DNS queries go through the VPN to your DNS server; all other traffic stays direct. DNS Changer and a connected config cannot run at the same time (Android allows one VPN).\n\nSet Android Private DNS to Off (Settings → Network → Private DNS), otherwise it bypasses this. Apps with built-in encrypted DNS (DoH) also ignore system DNS.</string>
 
     <string-array name="share_method">
         <item>QRcode</item>

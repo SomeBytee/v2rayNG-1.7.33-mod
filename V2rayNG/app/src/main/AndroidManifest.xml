@@ -62,6 +62,9 @@
             android:name=".ui.SettingsActivity" />
         <activity
             android:exported="false"
+            android:name=".ui.DnsChangerActivity" />
+        <activity
+            android:exported="false"
             android:name=".ui.PerAppProxyActivity" />
         <activity
             android:exported="false"

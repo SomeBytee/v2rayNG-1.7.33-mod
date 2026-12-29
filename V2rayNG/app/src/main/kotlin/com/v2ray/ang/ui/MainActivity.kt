@@ -123,7 +123,14 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
             if (isRunning) {
                 binding.fab.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.colorSelected))
                 if (!mainViewModel.pingInFlight) {
-                    setTestState(getString(R.string.connection_connected))
+                    // Mod5: DNS Changer is its own mode, say so.
+                    setTestState(
+                        if (DnsChanger.isDesiredActive()) {
+                            getString(R.string.dns_changer_active_status)
+                        } else {
+                            getString(R.string.connection_connected)
+                        }
+                    )
                 }
                 binding.layoutTest.isFocusable = true
             } else {
@@ -186,13 +193,21 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
     }
 
     fun restartV2Ray() {
+        // Mod5: restarting while DNS Changer is on restarts DNS
+        // Changer, it does not silently switch to a config.
+        val dnsMode = DnsChanger.isDesiredActive()
         if (mainViewModel.isRunning.value == true) {
             Utils.stopVService(this)
         }
-        Observable.timer(500, TimeUnit.MILLISECONDS)
+        Observable.timer(if (dnsMode) 700 else 500, TimeUnit.MILLISECONDS)
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe {
-                    startV2Ray()
+                    if (dnsMode) {
+                        DnsChanger.setDesiredActive(true)
+                        V2RayServiceManager.startDnsChanger(this)
+                    } else {
+                        startV2Ray()
+                    }
                 }
     }
 
@@ -310,6 +325,11 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
 
         R.id.real_ping_all -> {
             mainViewModel.testAllRealPing()
+            true
+        }
+
+        R.id.dns_changer -> {
+            startActivity(Intent(this, DnsChangerActivity::class.java))
             true
         }
 

@@ -25,7 +25,11 @@ class QSTileService : TileService() {
             qsTile?.icon = Icon.createWithResource(applicationContext, R.drawable.ic_stat_name)
         } else if (state == Tile.STATE_ACTIVE) {
             qsTile?.state = Tile.STATE_ACTIVE
-            qsTile?.label = V2RayServiceManager.currentConfig?.remarks
+            qsTile?.label = if (V2RayServiceManager.dnsChangerActive) {
+                getString(R.string.title_dns_changer)
+            } else {
+                V2RayServiceManager.currentConfig?.remarks
+            }
             qsTile?.icon = Icon.createWithResource(applicationContext, R.drawable.ic_stat_name)
         }
 

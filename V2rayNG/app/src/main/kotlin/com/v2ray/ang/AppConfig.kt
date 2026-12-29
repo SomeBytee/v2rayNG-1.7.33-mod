@@ -47,6 +47,10 @@ object AppConfig {
     const val PREF_DELAY_TEST_URL = "pref_delay_test_url"
     const val PREF_ALLOW_INSECURE_MIGRATED = "pref_allow_insecure_mod1733_migrated"
     const val PREF_MUX_MIGRATED = "pref_mux_mod1733_migrated"
+    // Mod5: DNS Changer mode (IPs stored only in app storage)
+    const val PREF_DNS_CHANGER_PRIMARY = "pref_dns_changer_primary"
+    const val PREF_DNS_CHANGER_SECONDARY = "pref_dns_changer_secondary"
+    const val PREF_DNS_CHANGER_ACTIVE = "pref_dns_changer_active"
 
     const val LOOPBACK = "127.0.0.1"
     // Mod2: plain HTTP (was https gstatic in Mod1, +2 tunnel RTTs per tap).

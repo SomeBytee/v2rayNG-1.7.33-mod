@@ -19,6 +19,7 @@ import com.v2ray.ang.dto.ServerConfig
 import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.ui.MainActivity
+import com.v2ray.ang.util.DnsChanger
 import com.v2ray.ang.util.MessageUtil
 import com.v2ray.ang.util.PluginUtil
 import com.v2ray.ang.util.RapidPing
@@ -56,6 +57,11 @@ object V2RayServiceManager {
         }
     var currentConfig: ServerConfig? = null
 
+    // Mod5: DNS Changer runtime state (service process). Desired
+    // state lives in DnsChanger prefs so sticky restarts resume it.
+    @Volatile var dnsChangerActive: Boolean = false
+        private set
+
     // Mod2 RapidPing state
     @Volatile private var runningPingPort: Int = 0
     @Volatile private var pingGeneration: Int = 0
@@ -70,6 +76,9 @@ object V2RayServiceManager {
     private var mNotificationManager: NotificationManager? = null
 
     fun startV2Ray(context: Context) {
+        // Mod5: starting a config wins over DNS Changer mode.
+        // (Callers stop a running DNS mode first; one Android VPN.)
+        DnsChanger.setDesiredActive(false)
         if (settingsStorage?.decodeBool(AppConfig.PREF_PROXY_SHARING) == true) {
             context.toast(R.string.toast_warning_pref_proxysharing_short)
         } else {
@@ -80,6 +89,20 @@ object V2RayServiceManager {
         } else {
             Intent(context.applicationContext, V2RayProxyOnlyService::class.java)
         }
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.N_MR1) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+    }
+
+    /** Mod5: start the VPN service in DNS Changer mode. Caller
+     *  sets DnsChanger desired-active and stops any running
+     *  config first (one Android VPN). Always the VPN service,
+     *  even if the app mode is proxy-only. */
+    fun startDnsChanger(context: Context) {
+        context.toast(R.string.toast_services_start)
+        val intent = Intent(context.applicationContext, V2RayVpnService::class.java)
         if (Build.VERSION.SDK_INT > Build.VERSION_CODES.N_MR1) {
             context.startForegroundService(intent)
         } else {
@@ -118,8 +141,68 @@ object V2RayServiceManager {
         }
     }
 
+    /** Mod5: DNS-only core (socks inbound + freedom). The TUN
+     *  side (addDnsServer + route only the DNS IPs) is in
+     *  V2RayVpnService.setup(). Logs carry presence only. */
+    private fun startDnsChangerPoint(service: Service) {
+        if (v2rayPoint.isRunning) return
+        val servers = DnsChanger.servers()
+        if (servers.isEmpty()) {
+            Log.d(ANG_PACKAGE, "mod1733: dns-changer active=false reason=no-valid-dns")
+            DnsChanger.setDesiredActive(false)
+            MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, "")
+            return
+        }
+        try {
+            val mFilter = IntentFilter(AppConfig.BROADCAST_ACTION_SERVICE)
+            mFilter.addAction(Intent.ACTION_SCREEN_ON)
+            mFilter.addAction(Intent.ACTION_SCREEN_OFF)
+            mFilter.addAction(Intent.ACTION_USER_PRESENT)
+            service.registerReceiver(mMsgReceive, mFilter)
+        } catch (e: Exception) {
+            Log.d(ANG_PACKAGE, e.toString())
+        }
+        currentConfig = null
+        dnsChangerActive = true
+        val socksPort = Utils.parseInt(
+            settingsStorage?.decodeString(AppConfig.PREF_SOCKS_PORT),
+            AppConfig.PORT_SOCKS.toInt()
+        )
+        val logLevel = settingsStorage?.decodeString(AppConfig.PREF_LOGLEVEL) ?: "warning"
+        try {
+            v2rayPoint.startLoop(DnsChanger.coreConfig(socksPort, logLevel))
+        } catch (e: Exception) {
+            Log.d(ANG_PACKAGE, e.toString())
+        }
+        if (v2rayPoint.isRunning) {
+            pingGeneration++
+            runningPingPort = 0
+            RapidPing.closeAll()
+            Log.d(
+                ANG_PACKAGE,
+                "mod1733: dns-changer active=true primary=present " +
+                    "secondary=${if (servers.size > 1) "present" else "absent"} " +
+                    "route=dns-only"
+            )
+            MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "dns")
+            showNotification()
+        } else {
+            dnsChangerActive = false
+            DnsChanger.setDesiredActive(false)
+            Log.d(ANG_PACKAGE, "mod1733: dns-changer active=false reason=core-start-failed")
+            MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, "")
+            cancelNotification()
+        }
+    }
+
     fun startV2rayPoint() {
         val service = serviceControl?.get()?.getService() ?: return
+        // Mod5: DNS Changer mode needs no selected config.
+        if (DnsChanger.isDesiredActive()) {
+            startDnsChangerPoint(service)
+            return
+        }
+        dnsChangerActive = false
         val guid = mainStorage?.decodeString(MmkvManager.KEY_SELECTED_SERVER) ?: return
         val config = MmkvManager.decodeServerConfig(guid) ?: return
         if (!v2rayPoint.isRunning) {
@@ -167,6 +250,14 @@ object V2RayServiceManager {
     }
 
     fun stopV2rayPoint() {
+        // Mod5: a stop means nothing is desired anymore (config
+        // or DNS Changer). Mode switches set their desired state
+        // after issuing the stop.
+        if (dnsChangerActive) {
+            Log.d(ANG_PACKAGE, "mod1733: dns-changer active=false reason=stop")
+        }
+        dnsChangerActive = false
+        DnsChanger.setDesiredActive(false)
         // Disconnect wins: kill the warm ping pool first, always.
         pingGeneration++
         synchronized(pingLock) { pingPending = false }
@@ -202,7 +293,11 @@ object V2RayServiceManager {
                 AppConfig.MSG_REGISTER_CLIENT -> {
                     //Logger.e("ReceiveMessageHandler", intent?.getIntExtra("key", 0).toString())
                     if (v2rayPoint.isRunning) {
-                        MessageUtil.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_RUNNING, "")
+                        // Mod5: "dns" content marks DNS Changer mode.
+                        MessageUtil.sendMsg2UI(
+                            serviceControl.getService(), AppConfig.MSG_STATE_RUNNING,
+                            if (dnsChangerActive) "dns" else ""
+                        )
                     } else {
                         MessageUtil.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_NOT_RUNNING, "")
                     }
@@ -246,6 +341,16 @@ object V2RayServiceManager {
      * superseded so a tap never dead-ends.
      */
     private fun measureV2rayDelay() {
+        // Mod5: no config ping in DNS Changer mode (it would
+        // measure the direct path and mislead). Say what is on.
+        if (dnsChangerActive) {
+            val service = serviceControl?.get()?.getService() ?: return
+            MessageUtil.sendMsg2UI(
+                service, AppConfig.MSG_MEASURE_DELAY_SUCCESS,
+                service.getString(R.string.dns_changer_active_status)
+            )
+            return
+        }
         val now = System.currentTimeMillis()
         synchronized(pingLock) {
             if (pingInFlight && now - pingStartedAt < 6000L) {
@@ -345,7 +450,16 @@ object V2RayServiceManager {
 
         mBuilder = NotificationCompat.Builder(service, channelId)
                 .setSmallIcon(R.drawable.ic_stat_name)
-                .setContentTitle(currentConfig?.remarks)
+                .setContentTitle(
+                    // Mod5: user's own notification may show their DNS.
+                    if (dnsChangerActive) {
+                        service.getString(
+                            R.string.dns_changer_status_active, DnsChanger.primary()
+                        )
+                    } else {
+                        currentConfig?.remarks
+                    }
+                )
                 .setPriority(NotificationCompat.PRIORITY_MIN)
                 .setOngoing(true)
                 .setShowWhen(false)
@@ -406,7 +520,9 @@ object V2RayServiceManager {
     }
 
     private fun startSpeedNotification() {
+        // Mod5: DNS-only core has no stats/policy; skip speed.
         if (mSubscription == null &&
+                !dnsChangerActive &&
                 v2rayPoint.isRunning &&
                 settingsStorage?.decodeBool(AppConfig.PREF_SPEED_ENABLED) == true) {
             var lastZeroSpeed = false

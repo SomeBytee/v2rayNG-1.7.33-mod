@@ -53,6 +53,18 @@ sha256sum release-apks/*.apk
   else
     echo "- **Debug-signed build** (no release keystore configured): each CI build uses a fresh debug key, so **uninstall the previous 1.7.33 Mod build before installing this one**. Original v2rayNG is not affected."
   fi
+  if [ "$NUM" = "5" ]; then
+    echo
+    echo "## New in Mod5: DNS Changer"
+    echo
+    echo "- Main menu (⋮) → **DNS Changer**: enter your DNS server IP once (e.g. your own Smart DNS), optional secondary, or pick a Cloudflare/Google/Quad9/AdGuard preset. Saved in the app only."
+    echo "- **Activate**: only DNS queries go through the VPN to your DNS server; all other traffic stays direct, no config needed. **Deactivate** stops it."
+    echo "- **Test DNS** button: queries a domain (default discord.com) against your DNS and shows the answer + ms, so you can verify Smart DNS rewrites."
+    echo "- DNS Changer and a connected config cannot run together (Android allows one VPN): activating one stops the other."
+    echo "- Set Android **Private DNS to Off** (Settings → Network → Private DNS), otherwise it bypasses the DNS Changer. Apps with built-in encrypted DNS (DoH) ignore system DNS."
+    echo "- **Uninstall Mod4 first** (debug-signed, fresh key): profiles/settings are lost, so re-import your subscription and re-enter your DNS IP once."
+    echo "- Everything from Mod4 is unchanged: fast connect/ping, mux on by default, allowInsecure on by default, all protocols."
+  fi
   echo
   echo "See MOD-ROADMAP.md for what this mod adds. Based on 2dust/v2rayNG $BASE (GPL-3.0)."
 } > release-notes.md

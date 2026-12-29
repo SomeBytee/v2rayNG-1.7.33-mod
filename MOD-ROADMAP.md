@@ -79,7 +79,7 @@ features are added in staged Mods, one aspect at a time.
     incl. S3/S4/I1-I5) and raw .conf; allowInsecure default ON
     for Hy1/Hy2 import, explicit 0 respected; base64 keys never
     form-decoded (+ preserved).
-- **Mod4** (this): SSH + DNSTT + Slipstream sidecars
+- **Mod4**: SSH + DNSTT + Slipstream sidecars
   (libssh/libdnstt/libslipstream built from mod-plugins/ in CI),
   ssh:// dnst:// dnstt:// slipstream:// + Slipstreamplus/DNST
   base64-JSON import, share/export, manual forms with inner
@@ -87,10 +87,20 @@ features are added in staged Mods, one aspect at a time.
   connected ping + group best-of-3 through live sidecar.
   Limits: SSH/DNSTT/Slipstream are TCP-only; Slipstream cert
   pinning is stored, not enforced.
-- **Mod5**: stability/crash pack (serialized control, disconnect
+- **Mod5** (this): DNS Changer mode. Main menu → DNS Changer:
+  primary/secondary DNS IP entered once (saved in app storage
+  only, never in this repo), Cloudflare/Google/Quad9/AdGuard
+  presets, Activate = DNS-only VPN (TUN advertises the chosen
+  DNS and routes only those IPs /32 or /128; everything else
+  bypasses the VPN; DNS packets via tun2socks + core freedom),
+  Test button (real A query to the chosen server, answer + ms).
+  Mutually exclusive with a connected config. Limits: Android
+  Private DNS must be Off; apps with hardcoded DoH ignore
+  system DNS. Mod4 behaviour otherwise frozen.
+- **Mod6**: stability/crash pack (serialized control, disconnect
   wins, tun2socks output drain, watchdog + auto-reconnect, crash log).
-- **Mod6**: group Real-delay best-of-3 next to each config.
-- **Mod7**: in-app updater (this repo's `1.7.33-modN` releases) +
+- **Mod7**: group Real-delay best-of-3 next to each config.
+- **Mod8**: in-app updater (this repo's `1.7.33-modN` releases) +
   Latest-release button + backup/restore.
 
 Releases: tag `1.7.33-modN`, title "v2rayNG 1.7.33 ModN", assets

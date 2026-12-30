@@ -113,16 +113,21 @@ object V2RayServiceManager {
         }
     }
 
-    /** Ask the QS tile to re-read its state. */
+    /** Ask both QS tiles (config + DNS Changer) to re-read
+     *  their state, so neither goes stale on a mode change. */
     fun refreshTiles(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
-        try {
-            android.service.quicksettings.TileService.requestListeningState(
-                context,
-                android.content.ComponentName(context, QSTileService::class.java)
-            )
-        } catch (e: Exception) {
-            Log.d(ANG_PACKAGE, e.toString())
+        for (tileClass in listOf(
+            QSTileService::class.java, DnsQSTileService::class.java
+        )) {
+            try {
+                android.service.quicksettings.TileService.requestListeningState(
+                    context,
+                    android.content.ComponentName(context, tileClass)
+                )
+            } catch (e: Exception) {
+                Log.d(ANG_PACKAGE, e.toString())
+            }
         }
     }
 

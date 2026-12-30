@@ -105,17 +105,27 @@ features are added in staged Mods, one aspect at a time.
   serialized mode switch: one VPN, last tap wins, rapid
   alternate taps settle on the final mode. Mod5 behaviour
   otherwise frozen.
-- **Mod7** (this): user asked to remove the DNS
+- **Mod7**: user asked to remove the DNS
   notification-area switch after Mod6 would not install over
   Mod5 ("App not installed" = fresh debug-key signature
   mismatch; uninstall the old build first). Separate DNS QS
   tile and notification switch action removed, single tile +
   notification back to Mod5 behaviour; main-page DNS Changer
   toggle button kept. Everything else Mod6-frozen.
-- **Mod8**: stability/crash pack (serialized control, disconnect
+- **Mod8** (this): user confirmed Mod7 works as it should and
+  asked for the DNS switch alongside the VPN switch in the
+  notification area. Separate DNS Changer QS tile re-added
+  (config tile now config-only again, both active tiles refreshed
+  on every mode change, all surfaces through the serialized
+  ModeSwitch); long-pressing the DNS tile opens the DNS Changer
+  settings screen exactly (QS_TILE_PREFERENCES routing in
+  MainActivity), long-pressing the V tile opens the main screen.
+  Notification switch action NOT re-added. Everything else
+  Mod7-frozen.
+- **Mod9**: stability/crash pack (serialized control, disconnect
   wins, tun2socks output drain, watchdog + auto-reconnect, crash log).
-- **Mod9**: group Real-delay best-of-3 next to each config.
-- **Mod10**: in-app updater (this repo's `1.7.33-modN` releases) +
+- **Mod10**: group Real-delay best-of-3 next to each config.
+- **Mod11**: in-app updater (this repo's `1.7.33-modN` releases) +
   Latest-release button + backup/restore.
 
 Releases: tag `1.7.33-modN`, title "v2rayNG 1.7.33 ModN", assets

@@ -21,8 +21,8 @@ android {
         minSdkVersion 21
         targetSdkVersion Integer.parseInt("$targetSdkVer")
         multiDexEnabled true
-        versionCode 502
-        versionName "1.7.33-mod7"
+        versionCode 503
+        versionName "1.7.33-mod8"
     }
 
     if (props["sign"]) {

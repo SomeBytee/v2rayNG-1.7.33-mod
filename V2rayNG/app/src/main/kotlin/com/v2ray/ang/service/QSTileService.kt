@@ -20,12 +20,11 @@ import com.v2ray.ang.util.ModeSwitch
 import java.lang.ref.SoftReference
 
 /**
- * Single QS tile (Mod5 behaviour, restored in Mod7 after the
- * separate DNS tile was removed at the user's request): active
- * while either a config or DNS Changer mode runs, label names
- * DNS Changer while that mode is on. Tap stops whatever runs,
- * or starts the selected config when nothing runs. DNS Changer
- * is toggled from the main-page button / DNS Changer screen.
+ * Config (V) QS tile. Mod8: reflects and controls the config
+ * connection only; the separate DnsQSTileService beside it
+ * reflects and controls DNS Changer mode. Both go through the
+ * serialized ModeSwitch (one VPN, last tap wins). Long-press
+ * opens the main screen via QS_TILE_PREFERENCES in MainActivity.
  */
 @TargetApi(Build.VERSION_CODES.N)
 class QSTileService : TileService() {
@@ -43,12 +42,13 @@ class QSTileService : TileService() {
 
     fun refreshTile() {
         val tile = qsTile ?: return
-        tile.state = if (anyRunning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = when {
-            dnsRunning -> getString(R.string.title_dns_changer)
-            anyRunning -> V2RayServiceManager.currentConfig?.remarks
+        val configRunning = anyRunning && !dnsRunning
+        tile.state = if (configRunning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.label = if (configRunning) {
+            V2RayServiceManager.currentConfig?.remarks
                 ?: getString(R.string.app_name)
-            else -> getString(R.string.app_name)
+        } else {
+            getString(R.string.app_name)
         }
         tile.icon = Icon.createWithResource(
             applicationContext, R.drawable.ic_stat_name
@@ -92,7 +92,7 @@ class QSTileService : TileService() {
         val vpnMode =
             (settingsStorage?.decodeString(AppConfig.PREF_MODE) ?: "VPN") == "VPN"
         when {
-            anyRunning -> {
+            anyRunning && !dnsRunning -> {
                 ModeSwitch.request(this, ModeSwitch.Target.NONE, true)
                 anyRunning = false
                 dnsRunning = false
@@ -111,7 +111,9 @@ class QSTileService : TileService() {
                 return
             }
             else -> {
-                ModeSwitch.request(this, ModeSwitch.Target.CONFIG, false)
+                // wasRunning includes DNS mode: ModeSwitch stops
+                // it first, then starts the config (last tap wins).
+                ModeSwitch.request(this, ModeSwitch.Target.CONFIG, anyRunning)
                 anyRunning = true
                 dnsRunning = false
             }

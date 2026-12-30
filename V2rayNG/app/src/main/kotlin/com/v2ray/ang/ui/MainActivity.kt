@@ -138,6 +138,7 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
 
         setupViewModel()
         copyAssets()
+        handleTilePreferences(intent)
         migrateLegacy()
     }
 
@@ -324,6 +325,35 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
 
     public override fun onPause() {
         super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleTilePreferences(intent)
+    }
+
+    /**
+     * Mod8: QS tile long-press (QS_TILE_PREFERENCES, already
+     * declared on this activity in the manifest). The DNS
+     * Changer tile lands exactly on the DNS Changer settings
+     * screen; the config (V) tile lands here on the main screen.
+     * Locked device: this activity is not showWhenLocked, so
+     * Android prompts for unlock before either screen is shown.
+     */
+    private fun handleTilePreferences(intent: Intent?) {
+        if (intent?.action !=
+            "android.service.quicksettings.action.QS_TILE_PREFERENCES"
+        ) return
+        @Suppress("DEPRECATION")
+        val component = intent.getParcelableExtra<android.content.ComponentName>(
+            Intent.EXTRA_COMPONENT_NAME
+        )
+        // Consume it so a recreate does not route again.
+        intent.action = Intent.ACTION_MAIN
+        if (component?.className?.endsWith("DnsQSTileService") == true) {
+            startActivity(Intent(this, DnsChangerActivity::class.java))
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

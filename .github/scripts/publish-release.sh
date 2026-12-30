@@ -53,15 +53,16 @@ sha256sum release-apks/*.apk
   else
     echo "- **Debug-signed build** (no release keystore configured): each CI build uses a fresh debug key, so **uninstall the previous 1.7.33 Mod build before installing this one**. Original v2rayNG is not affected."
   fi
-  if [ "$NUM" = "7" ]; then
+  if [ "$NUM" = "8" ]; then
     echo
-    echo "## New in Mod7: DNS button kept, DNS tile/notification switch removed"
+    echo "## New in Mod8: DNS Changer switch in the notification area"
     echo
-    echo "- **Main page**: the separate **DNS Changer: ON/OFF** button above the connection bar stays (one tap toggles DNS Changer, long-press opens the edit/Test screen). The round connect button controls only the config."
-    echo "- **Removed**: the separate DNS Changer quick-settings tile and the notification switch action from Mod6, at the user's request. The single existing tile and notification are back to Mod5 behaviour."
-    echo "- **IMPORTANT — uninstall the previous 1.7.33 Mod build (Mod5/Mod6) first**, and stop its VPN: every CI build is debug-signed with a fresh key, so installing over the old build fails with Android's \"App not installed\". That signature mismatch is the known cause; the tile itself was not an install blocker. Profiles/settings are lost on uninstall, so re-import your subscription and re-enter your DNS IP once."
-    echo "- Set Android **Private DNS to Off**, as in Mod5/Mod6."
-    echo "- Everything else from Mod6 is unchanged: DNS Changer mode, fast connect/ping, mux on by default, allowInsecure on by default, all protocols."
+    echo "- **Separate DNS Changer tile** in the quick-settings/notification panel, beside the existing V (config) tile. Each tile lights only for its own mode: DNS tile = DNS Changer, V tile = connected config. Tap either to switch (one VPN at a time, last tap wins)."
+    echo "- **Long-press the DNS Changer tile** to land exactly on the DNS Changer settings screen in the app. Long-press the V tile for the main screen."
+    echo "- Add the tile once: pull the panel down -> **Edit** -> drag **DNS Changer** in beside the V tile (Android does not auto-add a second tile)."
+    echo "- **IMPORTANT — uninstall Mod7 first**, and stop its VPN: every CI build is debug-signed with a fresh key, so installing over the old build fails with Android's \"App not installed\". Install the **arm64-v8a** APK, not universal (universal over an arm64 install is a version downgrade and Android refuses it too). Profiles/settings are lost on uninstall, so re-import your subscription and re-enter your DNS IP once."
+    echo "- Set Android **Private DNS to Off**, as in Mod5-Mod7."
+    echo "- Everything else from Mod7 is unchanged: main-page DNS Changer ON/OFF button, DNS Changer mode, fast connect/ping, mux on by default, allowInsecure on by default, all protocols. The notification itself is unchanged (Stop only)."
   fi
   if [ "$NUM" = "5" ]; then
     echo

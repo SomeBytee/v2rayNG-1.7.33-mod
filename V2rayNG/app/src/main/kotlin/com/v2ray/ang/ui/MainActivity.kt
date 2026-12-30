@@ -49,9 +49,22 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
     private val adapter by lazy { MainRecyclerAdapter(this) }
     private val mainStorage by lazy { MMKV.mmkvWithID(MmkvManager.ID_MAIN, MMKV.MULTI_PROCESS_MODE) }
     private val settingsStorage by lazy { MMKV.mmkvWithID(MmkvManager.ID_SETTING, MMKV.MULTI_PROCESS_MODE) }
+    // Mod6: which mode to start once VPN permission is granted.
+    private var pendingStartTarget: ModeSwitch.Target? = null
     private val requestVpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) {
-            startV2Ray()
+            val target = pendingStartTarget
+            pendingStartTarget = null
+            if (target != null) {
+                ModeSwitch.request(
+                    this, target, mainViewModel.isRunning.value == true
+                )
+            } else {
+                startV2Ray()
+            }
+        } else {
+            pendingStartTarget = null
+            updateDnsToggleButton(mainViewModel.isDnsRunning.value == true)
         }
     }
     private var mItemTouchHelper: ItemTouchHelper? = null
@@ -65,20 +78,39 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
         title = getString(R.string.title_server)
         setSupportActionBar(binding.toolbar)
 
+        // Mod6: the FAB is the config switch only. While DNS
+        // Changer runs it is unselected and tapping it switches
+        // to the selected config (last tap wins).
         binding.fab.setOnClickListener {
-            if (mainViewModel.isRunning.value == true) {
+            val configRunning = mainViewModel.isRunning.value == true &&
+                mainViewModel.isDnsRunning.value != true
+            if (configRunning) {
                 Utils.stopVService(this)
             } else if (settingsStorage?.decodeString(AppConfig.PREF_MODE) ?: "VPN" == "VPN") {
                 val intent = VpnService.prepare(this)
                 if (intent == null) {
-                    startV2Ray()
+                    ModeSwitch.request(
+                        this, ModeSwitch.Target.CONFIG,
+                        mainViewModel.isRunning.value == true
+                    )
                 } else {
+                    pendingStartTarget = ModeSwitch.Target.CONFIG
                     requestVpnPermission.launch(intent)
                 }
             } else {
-                startV2Ray()
+                ModeSwitch.request(
+                    this, ModeSwitch.Target.CONFIG,
+                    mainViewModel.isRunning.value == true
+                )
             }
         }
+        // Mod6: separate main-page DNS Changer toggle button.
+        binding.btnDnsToggle.setOnClickListener { toggleDnsChanger() }
+        binding.btnDnsToggle.setOnLongClickListener {
+            startActivity(Intent(this, DnsChangerActivity::class.java))
+            true
+        }
+        updateDnsToggleButton(false)
         binding.layoutTest.setOnClickListener {
             if (mainViewModel.isRunning.value == true) {
                 setTestState(getString(R.string.connection_test_testing))
@@ -121,7 +153,17 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
         mainViewModel.isRunning.observe(this) { isRunning ->
             adapter.isRunning = isRunning
             if (isRunning) {
-                binding.fab.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.colorSelected))
+                // Mod6: FAB selected only for a config connection.
+                binding.fab.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(
+                        this,
+                        if (mainViewModel.isDnsRunning.value == true) {
+                            R.color.colorUnselected
+                        } else {
+                            R.color.colorSelected
+                        }
+                    )
+                )
                 if (!mainViewModel.pingInFlight) {
                     // Mod5: DNS Changer is its own mode, say so.
                     setTestState(
@@ -139,6 +181,30 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
                 binding.layoutTest.isFocusable = false
             }
             hideCircle()
+        }
+        mainViewModel.isDnsRunning.observe(this) { isDns ->
+            updateDnsToggleButton(isDns == true)
+            if (mainViewModel.isRunning.value == true) {
+                binding.fab.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(
+                        this,
+                        if (isDns == true) {
+                            R.color.colorUnselected
+                        } else {
+                            R.color.colorSelected
+                        }
+                    )
+                )
+                if (!mainViewModel.pingInFlight) {
+                    setTestState(
+                        if (isDns == true) {
+                            getString(R.string.dns_changer_active_status)
+                        } else {
+                            getString(R.string.connection_connected)
+                        }
+                    )
+                }
+            }
         }
         mainViewModel.startListenBroadcast()
     }
@@ -214,6 +280,46 @@ class MainActivity : BaseActivity(), NavigationView.OnNavigationItemSelectedList
     public override fun onResume() {
         super.onResume()
         mainViewModel.reloadServerList()
+        // Mod6: refresh running mode (tiles/notification may have
+        // changed it while we were away).
+        MessageUtil.sendMsg2Service(this, AppConfig.MSG_REGISTER_CLIENT, "")
+    }
+
+    /** Mod6: main-page DNS toggle. No saved DNS -> setup screen. */
+    private fun toggleDnsChanger() {
+        if (mainViewModel.isDnsRunning.value == true) {
+            ModeSwitch.request(this, ModeSwitch.Target.NONE, true)
+            updateDnsToggleButton(false)
+            return
+        }
+        if (DnsChanger.servers().isEmpty()) {
+            startActivity(Intent(this, DnsChangerActivity::class.java))
+            return
+        }
+        val intent = VpnService.prepare(this)
+        if (intent == null) {
+            ModeSwitch.request(
+                this, ModeSwitch.Target.DNS,
+                mainViewModel.isRunning.value == true
+            )
+            updateDnsToggleButton(true)
+        } else {
+            pendingStartTarget = ModeSwitch.Target.DNS
+            requestVpnPermission.launch(intent)
+        }
+    }
+
+    private fun updateDnsToggleButton(on: Boolean) {
+        binding.btnDnsToggle.setText(
+            if (on) R.string.dns_changer_toggle_on
+            else R.string.dns_changer_toggle_off
+        )
+        binding.btnDnsToggle.backgroundTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(
+                this,
+                if (on) R.color.colorSelected else R.color.colorUnselected
+            )
+        )
     }
 
     public override fun onPause() {

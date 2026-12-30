@@ -33,6 +33,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     val serversCache = mutableListOf<ServersCache>()
     val isRunning by lazy { MutableLiveData<Boolean>() }
+    // Mod6: true only while DNS Changer mode is the running mode.
+    val isDnsRunning by lazy { MutableLiveData<Boolean>() }
     val updateListAction by lazy { MutableLiveData<Int>() }
     val updateTestResultAction by lazy { MutableLiveData<String>() }
 
@@ -40,6 +42,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startListenBroadcast() {
         isRunning.value = false
+        isDnsRunning.value = false
         getApplication<AngApplication>().registerReceiver(mMsgReceiver, IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY))
         MessageUtil.sendMsg2Service(getApplication(), AppConfig.MSG_REGISTER_CLIENT, "")
     }
@@ -233,22 +236,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (intent?.getIntExtra("key", 0)) {
                 AppConfig.MSG_STATE_RUNNING -> {
                     isRunning.value = true
+                    isDnsRunning.value =
+                        intent.getStringExtra("content") == "dns"
                 }
                 AppConfig.MSG_STATE_NOT_RUNNING -> {
                     isRunning.value = false
+                    isDnsRunning.value = false
                 }
                 AppConfig.MSG_STATE_START_SUCCESS -> {
                     getApplication<AngApplication>().toast(R.string.toast_services_success)
                     isRunning.value = true
+                    isDnsRunning.value =
+                        intent.getStringExtra("content") == "dns"
                 }
                 AppConfig.MSG_STATE_START_FAILURE -> {
                     getApplication<AngApplication>().toast(R.string.toast_services_failure)
                     isRunning.value = false
+                    isDnsRunning.value = false
                 }
                 AppConfig.MSG_STATE_STOP_SUCCESS -> {
                     pingInFlight = false
                     pingWatchdog?.cancel()
                     isRunning.value = false
+                    isDnsRunning.value = false
                 }
                 AppConfig.MSG_MEASURE_DELAY_SUCCESS -> {
                     pingInFlight = false

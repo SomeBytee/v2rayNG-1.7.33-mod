@@ -27,6 +27,7 @@ import com.v2ray.ang.service.V2RayServiceManager
 import com.v2ray.ang.util.DnsChanger
 import com.v2ray.ang.util.DnsQuery
 import com.v2ray.ang.util.MessageUtil
+import com.v2ray.ang.util.ModeSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -271,23 +272,20 @@ class DnsChangerActivity : BaseActivity() {
                 )
                 delay(600)
             }
-            if (running == Running.CONFIG || running == Running.DNS) {
-                // One VPN only: stop the config (or restart DNS with
-                // new IPs) first, then start DNS mode. Desired flag
-                // is set AFTER the stop, because a stop clears it.
-                MessageUtil.sendMsg2Service(
-                    this@DnsChangerActivity, AppConfig.MSG_STATE_STOP, ""
-                )
-                running = Running.NONE
-                delay(700)
-            }
-            DnsChanger.setDesiredActive(true)
+            // Mod6: same serialized switch as button/tiles, so a
+            // tap on another surface during the stop wins.
+            val wasRunning =
+                running == Running.CONFIG || running == Running.DNS
+            running = Running.NONE
+            ModeSwitch.request(
+                this@DnsChangerActivity, ModeSwitch.Target.DNS, wasRunning
+            )
             refreshStatus()
-            V2RayServiceManager.startDnsChanger(this@DnsChangerActivity)
         }
     }
 
     private fun deactivate() {
+        ModeSwitch.setDesiredMode(ModeSwitch.Target.NONE)
         DnsChanger.setDesiredActive(false)
         MessageUtil.sendMsg2Service(this, AppConfig.MSG_STATE_STOP, "")
         running = Running.NONE

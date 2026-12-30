@@ -287,7 +287,10 @@ object Utils {
             context.toast(R.string.app_tile_first_use)
             return false
         }
-        V2RayServiceManager.startV2Ray(context)
+        // Mod6: switching from DNS Changer stops it first.
+        ModeSwitch.request(
+            context, ModeSwitch.Target.CONFIG, DnsChanger.isDesiredActive()
+        )
         return true
     }
 
@@ -295,6 +298,9 @@ object Utils {
      * stopVService
      */
     fun stopVService(context: Context) {
+        // Mod6: an explicit stop is the last tap; cancel any
+        // pending mode switch from another surface.
+        ModeSwitch.setDesiredMode(ModeSwitch.Target.NONE)
         context.toast(R.string.toast_services_stop)
         MessageUtil.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
     }

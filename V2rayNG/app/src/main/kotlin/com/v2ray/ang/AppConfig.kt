@@ -51,6 +51,11 @@ object AppConfig {
     const val PREF_DNS_CHANGER_PRIMARY = "pref_dns_changer_primary"
     const val PREF_DNS_CHANGER_SECONDARY = "pref_dns_changer_secondary"
     const val PREF_DNS_CHANGER_ACTIVE = "pref_dns_changer_active"
+    // Mod6: last requested mode (none/config/dns), shared across
+    // processes so rapid toggles from any surface settle on the
+    // last tap. Not cleared by a plain stop (mode switches stop
+    // first, then start the new mode).
+    const val PREF_MODE_DESIRED = "pref_mode_desired"
 
     const val LOOPBACK = "127.0.0.1"
     // Mod2: plain HTTP (was https gstatic in Mod1, +2 tunnel RTTs per tap).
@@ -110,4 +115,7 @@ object AppConfig {
     const val MSG_MEASURE_CONFIG = 7
     const val MSG_MEASURE_CONFIG_SUCCESS = 71
     const val MSG_MEASURE_CONFIG_CANCEL = 72
+    // Mod6: notification switch actions
+    const val MSG_SWITCH_DNS = 8
+    const val MSG_SWITCH_CONFIG = 9
 }

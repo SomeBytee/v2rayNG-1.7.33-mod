@@ -87,7 +87,7 @@ features are added in staged Mods, one aspect at a time.
   connected ping + group best-of-3 through live sidecar.
   Limits: SSH/DNSTT/Slipstream are TCP-only; Slipstream cert
   pinning is stored, not enforced.
-- **Mod5** (this): DNS Changer mode. Main menu → DNS Changer:
+- **Mod5**: DNS Changer mode. Main menu → DNS Changer:
   primary/secondary DNS IP entered once (saved in app storage
   only, never in this repo), Cloudflare/Google/Quad9/AdGuard
   presets, Activate = DNS-only VPN (TUN advertises the chosen
@@ -97,10 +97,19 @@ features are added in staged Mods, one aspect at a time.
   Mutually exclusive with a connected config. Limits: Android
   Private DNS must be Off; apps with hardcoded DoH ignore
   system DNS. Mod4 behaviour otherwise frozen.
-- **Mod6**: stability/crash pack (serialized control, disconnect
+- **Mod6** (this): DNS control surfaces. Separate main-page
+  DNS Changer toggle button (long-press opens edit/Test),
+  separate DNS Changer quick-settings tile beside the config
+  tile (config tile now reflects/controls only the config),
+  and a switch-to-other-mode action in the foreground
+  notification beside Stop. All surfaces go through one
+  serialized mode switch: one VPN, last tap wins, rapid
+  alternate taps settle on the final mode. Mod5 behaviour
+  otherwise frozen.
+- **Mod7**: stability/crash pack (serialized control, disconnect
   wins, tun2socks output drain, watchdog + auto-reconnect, crash log).
-- **Mod7**: group Real-delay best-of-3 next to each config.
-- **Mod8**: in-app updater (this repo's `1.7.33-modN` releases) +
+- **Mod8**: group Real-delay best-of-3 next to each config.
+- **Mod9**: in-app updater (this repo's `1.7.33-modN` releases) +
   Latest-release button + backup/restore.
 
 Releases: tag `1.7.33-modN`, title "v2rayNG 1.7.33 ModN", assets

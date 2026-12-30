@@ -53,17 +53,15 @@ sha256sum release-apks/*.apk
   else
     echo "- **Debug-signed build** (no release keystore configured): each CI build uses a fresh debug key, so **uninstall the previous 1.7.33 Mod build before installing this one**. Original v2rayNG is not affected."
   fi
-  if [ "$NUM" = "6" ]; then
+  if [ "$NUM" = "7" ]; then
     echo
-    echo "## New in Mod6: DNS toggle button + separate DNS tile"
+    echo "## New in Mod7: DNS button kept, DNS tile/notification switch removed"
     echo
-    echo "- **Main page**: a separate **DNS Changer: ON/OFF** button above the connection bar toggles DNS Changer in one tap (long-press opens the edit/Test screen). The round connect button now controls only the config."
-    echo "- **Quick settings**: a second, separate **DNS Changer** tile. Android does not auto-add it: pull down the panel, tap **Edit**, and drag the **DNS Changer** tile in next to the existing tile. Each tile controls only its own mode; tapping one while the other runs switches over."
-    echo "- **Notification**: while connected, the notification gains a switch action (**DNS Changer** while a config runs, **Connect config** while DNS Changer runs) beside Stop."
-    echo "- One VPN at a time still: config and DNS Changer switch cleanly, last tap wins, even with rapid alternate taps."
-    echo "- Set Android **Private DNS to Off**, as in Mod5."
-    echo "- **Uninstall Mod5 first** (debug-signed, fresh key): profiles/settings are lost, so re-import your subscription and re-enter your DNS IP once."
-    echo "- Everything from Mod5 is unchanged: DNS Changer, fast connect/ping, mux on by default, allowInsecure on by default, all protocols."
+    echo "- **Main page**: the separate **DNS Changer: ON/OFF** button above the connection bar stays (one tap toggles DNS Changer, long-press opens the edit/Test screen). The round connect button controls only the config."
+    echo "- **Removed**: the separate DNS Changer quick-settings tile and the notification switch action from Mod6, at the user's request. The single existing tile and notification are back to Mod5 behaviour."
+    echo "- **IMPORTANT — uninstall the previous 1.7.33 Mod build (Mod5/Mod6) first**, and stop its VPN: every CI build is debug-signed with a fresh key, so installing over the old build fails with Android's \"App not installed\". That signature mismatch is the known cause; the tile itself was not an install blocker. Profiles/settings are lost on uninstall, so re-import your subscription and re-enter your DNS IP once."
+    echo "- Set Android **Private DNS to Off**, as in Mod5/Mod6."
+    echo "- Everything else from Mod6 is unchanged: DNS Changer mode, fast connect/ping, mux on by default, allowInsecure on by default, all protocols."
   fi
   if [ "$NUM" = "5" ]; then
     echo

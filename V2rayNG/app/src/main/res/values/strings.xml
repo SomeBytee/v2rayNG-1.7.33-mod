@@ -232,8 +232,6 @@
     <string name="dns_changer_toggle_on">DNS Changer: ON</string>
     <string name="dns_changer_toggle_off">DNS Changer: OFF</string>
     <string name="dns_changer_main_hint">Long-press to edit / test</string>
-    <string name="notification_action_dns_changer">DNS Changer</string>
-    <string name="notification_action_connect_config">Connect config</string>
     <string name="dns_changer_note">Only DNS queries go through the VPN to your DNS server; all other traffic stays direct. DNS Changer and a connected config cannot run at the same time (Android allows one VPN).\n\nSet Android Private DNS to Off (Settings → Network → Private DNS), otherwise it bypasses this. Apps with built-in encrypted DNS (DoH) also ignore system DNS.</string>
 
     <string-array name="share_method">

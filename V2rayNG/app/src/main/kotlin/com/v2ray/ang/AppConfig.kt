@@ -115,7 +115,4 @@ object AppConfig {
     const val MSG_MEASURE_CONFIG = 7
     const val MSG_MEASURE_CONFIG_SUCCESS = 71
     const val MSG_MEASURE_CONFIG_CANCEL = 72
-    // Mod6: notification switch actions
-    const val MSG_SWITCH_DNS = 8
-    const val MSG_SWITCH_CONFIG = 9
 }

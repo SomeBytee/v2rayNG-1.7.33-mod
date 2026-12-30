@@ -13,22 +13,22 @@ import android.service.quicksettings.TileService
 import com.tencent.mmkv.MMKV
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
-import com.v2ray.ang.ui.DnsChangerActivity
 import com.v2ray.ang.ui.MainActivity
-import com.v2ray.ang.util.DnsChanger
 import com.v2ray.ang.util.MessageUtil
 import com.v2ray.ang.util.MmkvManager
 import com.v2ray.ang.util.ModeSwitch
 import java.lang.ref.SoftReference
 
 /**
- * Mod6: two separate QS tiles. The config tile reflects/controls
- * only the config connection; the DNS tile only DNS Changer
- * mode. Tapping one while the other runs switches modes (one
- * Android VPN, last tap wins via ModeSwitch).
+ * Single QS tile (Mod5 behaviour, restored in Mod7 after the
+ * separate DNS tile was removed at the user's request): active
+ * while either a config or DNS Changer mode runs, label names
+ * DNS Changer while that mode is on. Tap stops whatever runs,
+ * or starts the selected config when nothing runs. DNS Changer
+ * is toggled from the main-page button / DNS Changer screen.
  */
 @TargetApi(Build.VERSION_CODES.N)
-abstract class ModeTileService(private val dnsTile: Boolean) : TileService() {
+class QSTileService : TileService() {
 
     private var anyRunning = false
     private var dnsRunning = false
@@ -41,21 +41,17 @@ abstract class ModeTileService(private val dnsTile: Boolean) : TileService() {
         MMKV.mmkvWithID(MmkvManager.ID_SETTING, MMKV.MULTI_PROCESS_MODE)
     }
 
-    private fun isActive(): Boolean =
-        if (dnsTile) dnsRunning else anyRunning && !dnsRunning
-
     fun refreshTile() {
         val tile = qsTile ?: return
-        tile.state = if (isActive()) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.state = if (anyRunning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = when {
-            dnsTile -> getString(R.string.title_dns_changer)
-            isActive() -> V2RayServiceManager.currentConfig?.remarks
+            dnsRunning -> getString(R.string.title_dns_changer)
+            anyRunning -> V2RayServiceManager.currentConfig?.remarks
                 ?: getString(R.string.app_name)
             else -> getString(R.string.app_name)
         }
         tile.icon = Icon.createWithResource(
-            applicationContext,
-            if (dnsTile) R.drawable.ic_dns_changer else R.drawable.ic_stat_name
+            applicationContext, R.drawable.ic_stat_name
         )
         tile.updateTile()
     }
@@ -92,70 +88,41 @@ abstract class ModeTileService(private val dnsTile: Boolean) : TileService() {
         }
     }
 
-    private fun openActivity(cls: Class<*>) {
-        val intent = Intent(this, cls).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        }
-        @Suppress("DEPRECATION")
-        startActivityAndCollapse(intent)
-    }
-
     private fun handleClick() {
-        if (dnsTile) {
-            when {
-                dnsRunning -> {
-                    ModeSwitch.request(this, ModeSwitch.Target.NONE, true)
-                    dnsRunning = false
-                    anyRunning = false
-                }
-                DnsChanger.servers().isEmpty() ||
-                    VpnService.prepare(this) != null -> {
-                    // No DNS saved yet, or VPN permission not
-                    // granted: open the setup screen, never fail
-                    // silently.
-                    openActivity(DnsChangerActivity::class.java)
-                    return
-                }
-                else -> {
-                    ModeSwitch.request(
-                        this, ModeSwitch.Target.DNS, anyRunning
-                    )
-                    dnsRunning = true
-                    anyRunning = true
-                }
+        val vpnMode =
+            (settingsStorage?.decodeString(AppConfig.PREF_MODE) ?: "VPN") == "VPN"
+        when {
+            anyRunning -> {
+                ModeSwitch.request(this, ModeSwitch.Target.NONE, true)
+                anyRunning = false
+                dnsRunning = false
             }
-        } else {
-            val configRunning = anyRunning && !dnsRunning
-            val vpnMode =
-                (settingsStorage?.decodeString(AppConfig.PREF_MODE) ?: "VPN") == "VPN"
-            when {
-                configRunning -> {
-                    ModeSwitch.request(this, ModeSwitch.Target.NONE, true)
-                    anyRunning = false
-                    dnsRunning = false
-                }
-                mainStorage?.decodeString(MmkvManager.KEY_SELECTED_SERVER)
-                    .isNullOrEmpty() ||
-                    (vpnMode && VpnService.prepare(this) != null) -> {
-                    openActivity(MainActivity::class.java)
-                    return
-                }
-                else -> {
-                    ModeSwitch.request(
-                        this, ModeSwitch.Target.CONFIG, anyRunning
+            mainStorage?.decodeString(MmkvManager.KEY_SELECTED_SERVER)
+                .isNullOrEmpty() ||
+                (vpnMode && VpnService.prepare(this) != null) -> {
+                val intent = Intent(this, MainActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP
                     )
-                    anyRunning = true
-                    dnsRunning = false
                 }
+                @Suppress("DEPRECATION")
+                startActivityAndCollapse(intent)
+                return
+            }
+            else -> {
+                ModeSwitch.request(this, ModeSwitch.Target.CONFIG, false)
+                anyRunning = true
+                dnsRunning = false
             }
         }
         refreshTile()
     }
 
     private class ReceiveMessageHandler(
-        context: ModeTileService
+        context: QSTileService
     ) : BroadcastReceiver() {
-        internal var mReference: SoftReference<ModeTileService> =
+        internal var mReference: SoftReference<QSTileService> =
             SoftReference(context)
 
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -179,11 +146,3 @@ abstract class ModeTileService(private val dnsTile: Boolean) : TileService() {
         }
     }
 }
-
-/** Config connection tile (existing tile, config-only in Mod6). */
-@TargetApi(Build.VERSION_CODES.N)
-class QSTileService : ModeTileService(false)
-
-/** Mod6: separate DNS Changer tile. */
-@TargetApi(Build.VERSION_CODES.N)
-class DnsQSTileService : ModeTileService(true)

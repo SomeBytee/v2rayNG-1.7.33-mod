@@ -18,7 +18,6 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.ServerConfig
 import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.extension.toast
-import com.v2ray.ang.ui.DnsChangerActivity
 import com.v2ray.ang.ui.MainActivity
 import com.v2ray.ang.util.DnsChanger
 import com.v2ray.ang.util.MessageUtil
@@ -44,8 +43,6 @@ object V2RayServiceManager {
     private const val NOTIFICATION_ID = 1
     private const val NOTIFICATION_PENDING_INTENT_CONTENT = 0
     private const val NOTIFICATION_PENDING_INTENT_STOP_V2RAY = 1
-    private const val NOTIFICATION_PENDING_INTENT_SWITCH = 2
-    private const val NOTIFICATION_PENDING_INTENT_DNS_SETUP = 3
     private const val NOTIFICATION_ICON_THRESHOLD = 3000
 
     val v2rayPoint: CoreController = Libv2ray.newCoreController(V2RayCallback())
@@ -116,19 +113,13 @@ object V2RayServiceManager {
         }
     }
 
-    /** Mod6: ask both QS tiles to re-read their state. */
+    /** Ask the QS tile to re-read its state. */
     fun refreshTiles(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
         try {
             android.service.quicksettings.TileService.requestListeningState(
                 context,
                 android.content.ComponentName(context, QSTileService::class.java)
-            )
-            android.service.quicksettings.TileService.requestListeningState(
-                context,
-                android.content.ComponentName(
-                    context, DnsQSTileService::class.java
-                )
             )
         } catch (e: Exception) {
             Log.d(ANG_PACKAGE, e.toString())
@@ -341,24 +332,6 @@ object V2RayServiceManager {
                 AppConfig.MSG_STATE_STOP -> {
                     serviceControl.stopService()
                 }
-                // Mod6: notification switch actions. Last tap
-                // wins through ModeSwitch, same as tiles/button.
-                AppConfig.MSG_SWITCH_DNS -> {
-                    if (DnsChanger.servers().isNotEmpty()) {
-                        ModeSwitch.request(
-                            serviceControl.getService(),
-                            ModeSwitch.Target.DNS,
-                            v2rayPoint.isRunning
-                        )
-                    }
-                }
-                AppConfig.MSG_SWITCH_CONFIG -> {
-                    ModeSwitch.request(
-                        serviceControl.getService(),
-                        ModeSwitch.Target.CONFIG,
-                        v2rayPoint.isRunning
-                    )
-                }
                 AppConfig.MSG_STATE_RESTART -> {
                     startV2rayPoint()
                 }
@@ -496,60 +469,6 @@ object V2RayServiceManager {
                     ""
                 }
 
-        // Mod6: switch-to-other-mode action, beside Stop. With
-        // no DNS saved yet it opens the DNS Changer setup screen
-        // instead of failing silently.
-        val switchAction: NotificationCompat.Action = if (dnsChangerActive) {
-            val switchIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
-            switchIntent.`package` = ANG_PACKAGE
-            switchIntent.putExtra("key", AppConfig.MSG_SWITCH_CONFIG)
-            NotificationCompat.Action(
-                R.drawable.ic_stat_name,
-                service.getString(R.string.notification_action_connect_config),
-                PendingIntent.getBroadcast(
-                    service, NOTIFICATION_PENDING_INTENT_SWITCH, switchIntent,
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        PendingIntent.FLAG_IMMUTABLE or
-                            PendingIntent.FLAG_UPDATE_CURRENT
-                    } else {
-                        PendingIntent.FLAG_UPDATE_CURRENT
-                    }
-                )
-            )
-        } else if (DnsChanger.servers().isEmpty()) {
-            NotificationCompat.Action(
-                R.drawable.ic_dns_changer,
-                service.getString(R.string.notification_action_dns_changer),
-                PendingIntent.getActivity(
-                    service, NOTIFICATION_PENDING_INTENT_DNS_SETUP,
-                    Intent(service, DnsChangerActivity::class.java),
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        PendingIntent.FLAG_IMMUTABLE or
-                            PendingIntent.FLAG_UPDATE_CURRENT
-                    } else {
-                        PendingIntent.FLAG_UPDATE_CURRENT
-                    }
-                )
-            )
-        } else {
-            val switchIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
-            switchIntent.`package` = ANG_PACKAGE
-            switchIntent.putExtra("key", AppConfig.MSG_SWITCH_DNS)
-            NotificationCompat.Action(
-                R.drawable.ic_dns_changer,
-                service.getString(R.string.notification_action_dns_changer),
-                PendingIntent.getBroadcast(
-                    service, NOTIFICATION_PENDING_INTENT_SWITCH, switchIntent,
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        PendingIntent.FLAG_IMMUTABLE or
-                            PendingIntent.FLAG_UPDATE_CURRENT
-                    } else {
-                        PendingIntent.FLAG_UPDATE_CURRENT
-                    }
-                )
-            )
-        }
-
         mBuilder = NotificationCompat.Builder(service, channelId)
                 .setSmallIcon(R.drawable.ic_stat_name)
                 .setContentTitle(
@@ -567,7 +486,6 @@ object V2RayServiceManager {
                 .setShowWhen(false)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(contentPendingIntent)
-                .addAction(switchAction)
                 .addAction(R.drawable.ic_close_grey_800_24dp,
                         service.getString(R.string.notification_action_stop_v2ray),
                         stopV2RayPendingIntent)
